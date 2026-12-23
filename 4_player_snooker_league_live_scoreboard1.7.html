@@ -1,0 +1,2454 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>4-Player Snooker League & Live Scoreboard</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'system-ui', 'sans-serif'] },
+          colors: {
+            appBg: '#0B0F14',
+            cardBg: '#141B23',
+            baize: '#0E1410',
+            emeraldAcc: '#10B981',
+            amberAcc: '#F59E0B'
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    * { -webkit-tap-highlight-color: transparent; box-sizing: border-box; }
+    html, body {
+      background-color: #0B0F14;
+      color: #F3F4F6;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      margin: 0;
+      padding: 0;
+      overflow-x: hidden;
+    }
+    .tabular { font-variant-numeric: tabular-nums; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    .tab-view { display: none; animation: fadeIn 0.18s ease-out; }
+    .tab-view.active { display: block; }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(4px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* 3D Snooker Balls */
+    .snooker-ball {
+      position: relative;
+      border-radius: 9999px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 900;
+      box-shadow:
+        inset -4px -6px 10px rgba(0, 0, 0, 0.55),
+        inset 3px 3px 7px rgba(255, 255, 255, 0.35),
+        0 6px 14px rgba(0, 0, 0, 0.55);
+      transition: transform 0.1s ease, opacity 0.18s ease, filter 0.18s ease, box-shadow 0.18s ease;
+      user-select: none;
+    }
+    .snooker-ball::after {
+      content: '';
+      position: absolute;
+      top: 14%;
+      left: 20%;
+      width: 28%;
+      height: 18%;
+      border-radius: 9999px;
+      background: rgba(255, 255, 255, 0.45);
+      filter: blur(1px);
+      transform: rotate(-25deg);
+      pointer-events: none;
+    }
+    .snooker-ball:active:not(:disabled) {
+      transform: scale(0.92);
+    }
+    .snooker-ball:disabled {
+      opacity: 0.22;
+      filter: grayscale(85%);
+      cursor: not-allowed;
+      box-shadow: none;
+    }
+    .ball-red { background: radial-gradient(circle at 35% 30%, #ff5a5f, #dc2626 55%, #7f1d1d); color: #fff; }
+    .ball-yellow { background: radial-gradient(circle at 35% 30%, #fef08a, #eab308 55%, #854d0e); color: #111827; }
+    .ball-green { background: radial-gradient(circle at 35% 30%, #4ade80, #16a34a 55%, #14532d); color: #fff; }
+    .ball-brown { background: radial-gradient(circle at 35% 30%, #c2784a, #7c2d12 60%, #431407); color: #fff; }
+    .ball-blue { background: radial-gradient(circle at 35% 30%, #60a5fa, #2563eb 55%, #1e3a8a); color: #fff; }
+    .ball-pink { background: radial-gradient(circle at 35% 30%, #f9a8d4, #ec4899 55%, #831843); color: #fff; }
+    .ball-black { background: radial-gradient(circle at 35% 30%, #52525b, #18181b 55%, #000000); color: #fff; border: 1px solid rgba(255,255,255,0.22); }
+    .ball-ring-active {
+      outline: 2.5px solid #10B981;
+      outline-offset: 3px;
+    }
+    .ball-ring-free {
+      outline: 2.5px solid #F59E0B;
+      outline-offset: 3px;
+    }
+  </style>
+</head>
+<body class="bg-[#0B0F14] text-gray-100 min-h-screen flex flex-col">
+
+  <!-- Sticky Top App Bar -->
+  <header class="sticky top-0 z-30 bg-[#0B0F14]/90 backdrop-blur-md border-b border-white/10">
+    <div class="max-w-lg mx-auto px-4 py-3 flex items-center justify-between gap-2">
+      <div class="min-w-0">
+        <h1 id="headerLeagueName" class="text-base font-extrabold text-white truncate tracking-tight">Winter Snooker League</h1>
+        <div class="flex items-center gap-2 mt-0.5">
+          <p id="headerSubtitle" class="text-[11px] font-semibold text-emerald-400">4-Player • Season 1</p>
+          <span id="cloudStatusPill" class="px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-white/5 border border-white/10 text-gray-400 flex items-center gap-1">
+            <span id="cloudStatusDot" class="w-1.5 h-1.5 rounded-full bg-gray-400"></span>
+            <span id="cloudStatusText">Offline</span>
+          </span>
+        </div>
+      </div>
+      <div class="flex items-center gap-1.5 shrink-0">
+        <button onclick="manualCloudSync()" aria-label="Refresh / Sync" title="Refresh / Sync" class="w-9 h-9 rounded-xl bg-[#141B23] border border-white/10 flex items-center justify-center text-emerald-400 hover:text-emerald-300 active:scale-95 transition">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+          </svg>
+        </button>
+        <button onclick="openSettingsModal()" aria-label="Settings" class="w-9 h-9 rounded-xl bg-[#141B23] border border-white/10 flex items-center justify-center text-gray-300 hover:text-white active:scale-95 transition">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+          </svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content Container -->
+  <main class="flex-1 max-w-lg w-full mx-auto px-3 pt-3 pb-24 space-y-4">
+
+    <!-- ======================= TAB 1: TABLE ======================= -->
+    <section id="tab-table" class="tab-view active space-y-4">
+      <div id="championBannerContainer"></div>
+
+      <div class="bg-[#141B23] border border-white/10 rounded-2xl overflow-hidden shadow-xl">
+        <div class="px-4 py-3 border-b border-white/10 flex items-center justify-between">
+          <div>
+            <h2 class="text-sm font-bold text-white">League Standings</h2>
+            <p class="text-[11px] text-gray-400">3 pts per match win • All 3 frames played</p>
+          </div>
+          <span class="px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-[10px] font-bold text-emerald-400">3-Week Format</span>
+        </div>
+        <div class="overflow-x-auto no-scrollbar">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="text-[10px] uppercase tracking-wider text-gray-400 border-b border-white/10">
+                <th class="py-2.5 pl-4 pr-2">#</th>
+                <th class="py-2.5 px-2">Player</th>
+                <th class="py-2.5 px-1.5 text-center">P</th>
+                <th class="py-2.5 px-1.5 text-center">W</th>
+                <th class="py-2.5 px-1.5 text-center">L</th>
+                <th class="py-2.5 px-1 text-center">FW</th>
+                <th class="py-2.5 px-1 text-center">FL</th>
+                <th class="py-2.5 px-1.5 text-center">FD</th>
+                <th class="py-2.5 px-1.5 text-center">HB</th>
+                <th class="py-2.5 pl-2 pr-4 text-right">Pts</th>
+              </tr>
+            </thead>
+            <tbody id="standingsBody" class="divide-y divide-white/5 text-xs"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Conditional Playoff Card Area -->
+      <div id="playoffBannerContainer" class="space-y-3"></div>
+    </section>
+
+    <!-- ======================= TAB 2: FIXTURES ======================= -->
+    <section id="tab-fixtures" class="tab-view space-y-4">
+      <div id="fixturesContainer" class="space-y-4"></div>
+    </section>
+
+    <!-- ======================= TAB 3: LIVE SCORE ======================= -->
+    <section id="tab-live" class="tab-view space-y-3">
+      <!-- Match Selector Dropdown -->
+      <div class="bg-[#141B23] border border-white/10 rounded-2xl p-3 space-y-2 shadow-lg">
+        <div class="flex items-center justify-between gap-2">
+          <label for="liveMatchSelect" class="text-[10px] font-bold uppercase tracking-wider text-gray-400">Active Fixture</label>
+          <span id="liveMatchStatusBadge" class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-white/5 border border-white/10 text-gray-300">Not started</span>
+        </div>
+        <select id="liveMatchSelect" onchange="selectLiveMatch(this.value)" class="w-full bg-[#0B0F14] border border-white/15 rounded-xl px-3 py-2 text-xs font-bold text-white focus:outline-none focus:border-emerald-500"></select>
+        <div class="flex items-center justify-between text-[10px] text-gray-400">
+          <span id="liveContextLabel" class="font-semibold text-emerald-400">Week 1 • Frame 1 of 3</span>
+          <span>Room: <span id="roomCodeBadge" class="font-bold text-gray-200">np10-snooker-s1</span></span>
+        </div>
+      </div>
+
+      <!-- Matte Dark-Green Scoreboard Canvas -->
+      <div class="bg-[#0E1410] border border-emerald-500/25 rounded-2xl p-3 space-y-3 shadow-2xl">
+        <!-- Player Cards -->
+        <div class="grid grid-cols-2 gap-2.5">
+          <button id="liveCardP1" onclick="setActiveTurn(0)" class="text-left p-3 rounded-xl border transition bg-[#141B23]/90 border-emerald-500/70">
+            <div class="flex items-center justify-between gap-1 mb-1">
+              <div class="flex items-center gap-1.5 min-w-0">
+                <span id="turnDot0" class="w-2.5 h-2.5 rounded-full shrink-0 bg-emerald-400 shadow-[0_0_8px_rgba(16,185,129,0.9)]"></span>
+                <span id="liveName0" class="text-xs font-extrabold text-white truncate">Player A</span>
+              </div>
+              <span class="px-1.5 py-0.5 rounded bg-black/40 text-[10px] font-bold text-gray-300 tabular">F: <span id="liveFramesWon0">0</span></span>
+            </div>
+            <div class="flex items-baseline gap-1.5">
+              <span id="liveScore0" class="text-3xl font-black text-white tabular leading-none">0</span>
+              <span id="liveDeficit0" class="text-xs font-bold text-rose-400 tabular"></span>
+            </div>
+          </button>
+
+          <button id="liveCardP2" onclick="setActiveTurn(1)" class="text-left p-3 rounded-xl border transition bg-[#141B23]/40 border-white/10">
+            <div class="flex items-center justify-between gap-1 mb-1">
+              <div class="flex items-center gap-1.5 min-w-0">
+                <span id="turnDot1" class="w-2.5 h-2.5 rounded-full shrink-0 bg-transparent"></span>
+                <span id="liveName1" class="text-xs font-extrabold text-white truncate">Player B</span>
+              </div>
+              <span class="px-1.5 py-0.5 rounded bg-black/40 text-[10px] font-bold text-gray-300 tabular">F: <span id="liveFramesWon1">0</span></span>
+            </div>
+            <div class="flex items-baseline gap-1.5">
+              <span id="liveScore1" class="text-3xl font-black text-white tabular leading-none">0</span>
+              <span id="liveDeficit1" class="text-xs font-bold text-rose-400 tabular"></span>
+            </div>
+          </button>
+        </div>
+
+        <!-- Live Break & Points Remaining -->
+        <div class="bg-[#0B0F14]/80 border border-white/10 rounded-xl p-2.5 space-y-2">
+          <div class="flex items-center justify-between text-xs">
+            <div class="flex items-center gap-2">
+              <span class="text-gray-400 font-semibold">Break:</span>
+              <span id="liveBreakVal" class="text-lg font-black text-emerald-400 tabular leading-none">0</span>
+            </div>
+            <div class="flex items-center gap-2">
+              <span class="text-gray-400 font-semibold">Pts Rem:</span>
+              <span id="livePtsRem" class="text-lg font-black text-white tabular leading-none">147</span>
+            </div>
+          </div>
+          <div class="flex items-center justify-between gap-2">
+            <div id="breakBallsStrip" class="flex flex-wrap items-center gap-1 min-h-[20px]"></div>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <span id="snookersBadge" class="hidden px-2 py-0.5 rounded-full bg-rose-500/20 border border-rose-500/40 text-[9px] font-black text-rose-300 uppercase">Snookers Req</span>
+              <span id="freeBallBadge" class="hidden px-2 py-0.5 rounded-full bg-amber-500/20 border border-amber-500/40 text-[9px] font-black text-amber-300 uppercase">Free Ball</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Phase Indicator -->
+        <div class="text-center">
+          <span id="phaseBadge" class="inline-block px-3 py-1 rounded-full bg-black/40 border border-white/10 text-[11px] font-bold text-emerald-300">On Red (15 left)</span>
+        </div>
+
+        <!-- 3D Ball Pad -->
+        <div class="space-y-3 py-1">
+          <div class="flex justify-center">
+            <button id="ballBtn-red" onclick="potBall('red')" class="snooker-ball ball-red w-20 h-20 text-2xl tabular">
+              <span id="redsRemLabel">15</span>
+            </button>
+          </div>
+          <div class="grid grid-cols-3 gap-3 justify-items-center">
+            <button id="ballBtn-yellow" onclick="potBall('yellow')" class="snooker-ball ball-yellow w-16 h-16 text-xl tabular">2</button>
+            <button id="ballBtn-green" onclick="potBall('green')" class="snooker-ball ball-green w-16 h-16 text-xl tabular">3</button>
+            <button id="ballBtn-brown" onclick="potBall('brown')" class="snooker-ball ball-brown w-16 h-16 text-xl tabular">4</button>
+            <button id="ballBtn-blue" onclick="potBall('blue')" class="snooker-ball ball-blue w-16 h-16 text-xl tabular">5</button>
+            <button id="ballBtn-pink" onclick="potBall('pink')" class="snooker-ball ball-pink w-16 h-16 text-xl tabular">6</button>
+            <button id="ballBtn-black" onclick="potBall('black')" class="snooker-ball ball-black w-16 h-16 text-xl tabular">7</button>
+          </div>
+        </div>
+
+        <!-- Bottom Action Controls -->
+        <div class="grid grid-cols-4 gap-2 pt-1">
+          <button onclick="undoAction()" class="py-2.5 rounded-xl bg-white/10 border border-white/10 text-white text-sm font-black active:scale-95 transition" title="Undo">↩</button>
+          <button onclick="openFoulModal()" class="py-2.5 rounded-xl bg-rose-500/20 border border-rose-500/40 text-rose-300 text-xs font-extrabold active:scale-95 transition">FOUL</button>
+          <button onclick="openEndBreakModal()" class="py-2.5 rounded-xl bg-amber-500/20 border border-amber-500/40 text-amber-300 text-[10px] font-extrabold leading-tight active:scale-95 transition">END<br/>BREAK</button>
+          <button onclick="openMoreMenuModal()" class="py-2.5 rounded-xl bg-white/10 border border-white/10 text-gray-200 text-sm font-black active:scale-95 transition" title="More Options">•••</button>
+        </div>
+
+        <button id="finishFrameBtn" onclick="openFinishFrameModal()" class="w-full py-3 rounded-xl bg-emerald-500 text-[#07130E] text-xs font-extrabold active:scale-95 transition disabled:opacity-40 disabled:cursor-not-allowed">Finish / Concede Frame</button>
+        <p id="matchCompleteNotice" class="hidden text-center text-[11px] font-semibold text-amber-300"></p>
+      </div>
+    </section>
+
+    <!-- ======================= TAB 4: STATS ======================= -->
+    <section id="tab-stats" class="tab-view space-y-4">
+      <div class="bg-[#141B23] border border-white/10 rounded-2xl overflow-hidden shadow-xl">
+        <div class="px-4 py-3 border-b border-white/10 flex items-center justify-between gap-2">
+          <div>
+            <h2 class="text-sm font-bold text-white">Player Stats</h2>
+            <p id="statsScopeSubtitle" class="text-[11px] text-gray-400">Season 1 stats</p>
+          </div>
+          <div class="flex items-center gap-1 p-1 rounded-xl bg-[#0B0F14] border border-white/10">
+            <button id="statsScopeSeasonBtn" onclick="setStatsScope('season')" class="px-3 py-1 rounded-lg text-[11px] font-bold transition bg-emerald-500 text-[#07130E]">Season</button>
+            <button id="statsScopeAllTimeBtn" onclick="setStatsScope('allTime')" class="px-3 py-1 rounded-lg text-[11px] font-bold transition text-gray-400 hover:text-white">All-Time</button>
+          </div>
+        </div>
+        <div id="playerStatsList" class="divide-y divide-white/5"></div>
+      </div>
+
+      <div class="bg-[#141B23] border border-white/10 rounded-2xl overflow-hidden shadow-xl">
+        <div class="px-4 py-3 border-b border-white/10 flex items-center justify-between">
+          <div>
+            <h2 class="text-sm font-bold text-white">Head-to-Head Matrix</h2>
+            <p class="text-[11px] text-gray-400">Frames Won – Lost (Row vs Column)</p>
+          </div>
+          <span id="h2hScopeBadge" class="px-2 py-0.5 rounded-full bg-white/5 border border-white/10 text-[10px] font-bold text-gray-300">Season 1</span>
+        </div>
+        <div id="h2hMatrixContainer" class="p-3 overflow-x-auto no-scrollbar"></div>
+      </div>
+
+      <div class="bg-[#141B23] border border-white/10 rounded-2xl overflow-hidden shadow-xl">
+        <div class="px-4 py-3 border-b border-white/10 flex items-center justify-between gap-2">
+          <div>
+            <h2 class="text-sm font-bold text-white">Recent Frames / Match History</h2>
+            <p class="text-[11px] text-gray-400">Exact persisted frame scores</p>
+          </div>
+          <span id="historyCountBadge" class="px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-[10px] font-bold text-emerald-400 tabular">0</span>
+        </div>
+        <div class="px-4 py-2.5 border-b border-white/10 grid grid-cols-2 gap-2 bg-[#0B0F14]/50">
+          <select id="historyPlayerFilter" onchange="renderHistory()" class="w-full bg-[#0B0F14] border border-white/15 rounded-xl px-2.5 py-1.5 text-[11px] font-bold text-white focus:outline-none focus:border-emerald-500">
+            <option value="all">All Players</option>
+          </select>
+          <select id="historyWeekFilter" onchange="renderHistory()" class="w-full bg-[#0B0F14] border border-white/15 rounded-xl px-2.5 py-1.5 text-[11px] font-bold text-white focus:outline-none focus:border-emerald-500">
+            <option value="all">All Weeks</option>
+            <option value="1">Week 1</option>
+            <option value="2">Week 2</option>
+            <option value="3">Week 3</option>
+            <option value="playoff">Playoffs</option>
+          </select>
+        </div>
+        <div id="historyListContainer" class="divide-y divide-white/5"></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Fixed Bottom Tab Bar -->
+  <nav class="fixed bottom-0 inset-x-0 z-30 bg-[#0B0F14]/95 backdrop-blur-md border-t border-white/10">
+    <div class="max-w-lg mx-auto px-2 py-1.5 grid grid-cols-4 gap-1">
+      <button data-tab="table" onclick="switchTab('table')" class="nav-btn flex flex-col items-center gap-0.5 py-1.5 rounded-xl text-emerald-400">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 10h18M3 14h18m-9-4v8m-7 0h14a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
+        <span class="text-[10px] font-bold">Table</span>
+      </button>
+      <button data-tab="fixtures" onclick="switchTab('fixtures')" class="nav-btn flex flex-col items-center gap-0.5 py-1.5 rounded-xl text-gray-400">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+        <span class="text-[10px] font-bold">Fixtures</span>
+      </button>
+      <button data-tab="live" onclick="switchTab('live')" class="nav-btn flex flex-col items-center gap-0.5 py-1.5 rounded-xl text-gray-400">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/></svg>
+        <span class="text-[10px] font-bold">Live Score</span>
+      </button>
+      <button data-tab="stats" onclick="switchTab('stats')" class="nav-btn flex flex-col items-center gap-0.5 py-1.5 rounded-xl text-gray-400">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/></svg>
+        <span class="text-[10px] font-bold">Stats</span>
+      </button>
+    </div>
+  </nav>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="fixed top-20 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-full bg-emerald-500 text-[#07130E] text-xs font-extrabold shadow-xl opacity-0 pointer-events-none transition-opacity duration-200 whitespace-nowrap"></div>
+
+  <!-- Modal Overlay -->
+  <div id="modalOverlay" class="hidden fixed inset-0 z-40 bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-3">
+
+    <!-- Foul Modal -->
+    <div id="foulModal" class="modal-card hidden w-full max-w-md bg-[#141B23] border border-white/15 rounded-3xl p-5 space-y-4 shadow-2xl">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-extrabold text-white">Record Foul</h3>
+        <button onclick="closeModals()" class="w-8 h-8 rounded-full bg-white/10 text-gray-300 font-bold">✕</button>
+      </div>
+      <div class="grid grid-cols-4 gap-2">
+        <button id="foulPts4" onclick="selectFoulPts(4)" class="foul-pt-btn py-2.5 rounded-xl bg-rose-500 text-white text-sm font-black">4</button>
+        <button id="foulPts5" onclick="selectFoulPts(5)" class="foul-pt-btn py-2.5 rounded-xl bg-white/10 text-gray-200 text-sm font-black">5</button>
+        <button id="foulPts6" onclick="selectFoulPts(6)" class="foul-pt-btn py-2.5 rounded-xl bg-white/10 text-gray-200 text-sm font-black">6</button>
+        <button id="foulPts7" onclick="selectFoulPts(7)" class="foul-pt-btn py-2.5 rounded-xl bg-white/10 text-gray-200 text-sm font-black">7</button>
+      </div>
+      <div class="flex items-center justify-between p-3 rounded-xl bg-[#0B0F14] border border-white/10">
+        <span class="text-xs font-bold text-gray-300">Remove Reds</span>
+        <div class="flex items-center gap-3">
+          <button onclick="adjustFoulReds(-1)" class="w-8 h-8 rounded-lg bg-white/10 text-white font-black">−</button>
+          <span id="foulRedsVal" class="text-sm font-black text-white tabular w-4 text-center">0</span>
+          <button onclick="adjustFoulReds(1)" class="w-8 h-8 rounded-lg bg-white/10 text-white font-black">+</button>
+        </div>
+      </div>
+      <div class="space-y-2">
+        <label class="flex items-center gap-2.5 text-xs font-bold text-gray-200 cursor-pointer">
+          <input id="foulMissCheck" type="checkbox" class="w-4 h-4 accent-amber-500 rounded" />
+          <span>Foul and a Miss</span>
+        </label>
+        <label class="flex items-center gap-2.5 text-xs font-bold text-gray-200 cursor-pointer">
+          <input id="foulFreeBallCheck" type="checkbox" class="w-4 h-4 accent-emerald-500 rounded" />
+          <span>Award Free Ball</span>
+        </label>
+      </div>
+      <button onclick="confirmFoul()" class="w-full py-3 rounded-xl bg-rose-500 text-white text-xs font-extrabold active:scale-95 transition">Confirm Foul</button>
+    </div>
+
+    <!-- Miss Decision Modal -->
+    <div id="missDecisionModal" class="modal-card hidden w-full max-w-md bg-[#141B23] border border-amber-500/40 rounded-3xl p-5 space-y-4 shadow-2xl">
+      <h3 class="text-base font-extrabold text-amber-400">Foul &amp; a Miss</h3>
+      <p id="missDecisionText" class="text-xs text-gray-300 leading-relaxed"></p>
+      <div class="grid grid-cols-2 gap-2.5">
+        <button onclick="resolveMissDecision('play')" class="py-3 rounded-xl bg-emerald-500 text-[#07130E] text-xs font-extrabold active:scale-95 transition">Play On</button>
+        <button onclick="resolveMissDecision('replay')" class="py-3 rounded-xl bg-amber-500 text-[#111827] text-xs font-extrabold active:scale-95 transition">Enforce Miss</button>
+      </div>
+    </div>
+
+    <!-- End Break Modal -->
+    <div id="endBreakModal" class="modal-card hidden w-full max-w-md bg-[#141B23] border border-white/15 rounded-3xl p-5 space-y-3 shadow-2xl">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-extrabold text-white">End of Break</h3>
+        <button onclick="closeModals()" class="w-8 h-8 rounded-full bg-white/10 text-gray-300 font-bold">✕</button>
+      </div>
+      <p class="text-xs text-gray-400">How did this visit end?</p>
+      <div class="grid grid-cols-2 gap-2.5">
+        <button onclick="confirmEndBreak(true)" class="py-3 rounded-xl bg-rose-500/20 border border-rose-500/40 text-rose-300 text-xs font-extrabold active:scale-95 transition">Missed Pot</button>
+        <button onclick="confirmEndBreak(false)" class="py-3 rounded-xl bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 text-xs font-extrabold active:scale-95 transition">Safety Shot</button>
+      </div>
+    </div>
+
+    <!-- More Menu Modal -->
+    <div id="moreMenuModal" class="modal-card hidden w-full max-w-md bg-[#141B23] border border-white/15 rounded-3xl p-5 space-y-3 shadow-2xl">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-extrabold text-white">Frame Options</h3>
+        <button onclick="closeModals()" class="w-8 h-8 rounded-full bg-white/10 text-gray-300 font-bold">✕</button>
+      </div>
+      <button onclick="toggleFreeBallManual()" class="w-full py-3 rounded-xl bg-amber-500/15 border border-amber-500/35 text-amber-300 text-xs font-bold">Toggle Free Ball Manually</button>
+      <button onclick="switchTurnOnly()" class="w-full py-3 rounded-xl bg-white/10 text-white text-xs font-bold">Switch Active Player</button>
+      <button onclick="openEditFramesModal()" class="w-full py-3 rounded-xl bg-emerald-500/15 border border-emerald-500/35 text-emerald-300 text-xs font-bold">Edit Completed Frames</button>
+      <button onclick="openConfirmResetMatch()" class="w-full py-3 rounded-xl bg-rose-500/15 border border-rose-500/35 text-rose-300 text-xs font-bold">Reset Match</button>
+    </div>
+
+    <!-- Edit Completed Frames Modal -->
+    <div id="editFramesModal" class="modal-card hidden w-full max-w-md bg-[#141B23] border border-white/15 rounded-3xl p-5 space-y-4 shadow-2xl max-h-[85vh] overflow-y-auto">
+      <div class="flex items-center justify-between">
+        <div>
+          <h3 class="text-base font-extrabold text-white">Edit Completed Frames</h3>
+          <p id="editFramesSubtitle" class="text-[11px] text-gray-400"></p>
+        </div>
+        <button onclick="closeModals()" class="w-8 h-8 rounded-full bg-white/10 text-gray-300 font-bold">✕</button>
+      </div>
+      <div id="editFramesBody" class="space-y-3"></div>
+      <div id="editFramesActions" class="grid grid-cols-2 gap-2.5 pt-1">
+        <button onclick="closeModals()" class="py-3 rounded-xl bg-white/10 text-gray-200 text-xs font-bold">Cancel</button>
+        <button onclick="saveEditedFrames()" class="py-3 rounded-xl bg-emerald-500 text-[#07130E] text-xs font-extrabold active:scale-95 transition">Save Changes</button>
+      </div>
+    </div>
+
+    <!-- Finish / Concede Frame Modal -->
+    <div id="finishFrameModal" class="modal-card hidden w-full max-w-md bg-[#141B23] border border-white/15 rounded-3xl p-5 space-y-4 shadow-2xl">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-extrabold text-white">Commit Frame Result</h3>
+        <button onclick="closeModals()" class="w-8 h-8 rounded-full bg-white/10 text-gray-300 font-bold">✕</button>
+      </div>
+      <p id="finishFrameSummary" class="text-xs text-gray-300"></p>
+      <div id="finishWinnerButtons" class="grid grid-cols-2 gap-2.5"></div>
+    </div>
+
+    <!-- Fixture Scorecard Bottom-Sheet Modal -->
+    <div id="scorecardModal" class="modal-card hidden w-full max-w-md bg-[#141B23] border border-white/15 rounded-3xl p-5 space-y-4 shadow-2xl max-h-[85vh] overflow-y-auto">
+      <div class="flex items-center justify-between">
+        <div>
+          <h3 id="scorecardTitle" class="text-base font-extrabold text-white">Match Scorecard</h3>
+          <p id="scorecardSubtitle" class="text-[11px] text-gray-400"></p>
+        </div>
+        <button onclick="closeModals()" class="w-8 h-8 rounded-full bg-white/10 text-gray-300 font-bold">✕</button>
+      </div>
+      <div id="scorecardBody" class="space-y-2.5"></div>
+    </div>
+
+    <!-- Settings Modal -->
+    <div id="settingsModal" class="modal-card hidden w-full max-w-md bg-[#141B23] border border-white/15 rounded-3xl p-5 space-y-4 shadow-2xl max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-extrabold text-white">League Settings</h3>
+        <button onclick="closeModals()" class="w-8 h-8 rounded-full bg-white/10 text-gray-300 font-bold">✕</button>
+      </div>
+
+      <div class="space-y-1.5">
+        <label class="text-[10px] font-bold uppercase tracking-wider text-gray-400">League / Season Name</label>
+        <input id="settingsLeagueName" type="text" class="w-full bg-[#0B0F14] border border-white/15 rounded-xl px-3 py-2 text-xs font-bold text-white focus:outline-none focus:border-emerald-500" />
+      </div>
+
+      <div class="space-y-1.5">
+        <label class="text-[10px] font-bold uppercase tracking-wider text-gray-400">Cloud Room Code</label>
+        <div class="flex gap-2">
+          <input id="settingsRoomCode" type="text" placeholder="np10-snooker-s1" class="flex-1 bg-[#0B0F14] border border-white/15 rounded-xl px-3 py-2 text-xs font-bold text-emerald-300 focus:outline-none focus:border-emerald-500" />
+          <button onclick="switchLeagueRoom()" class="px-3 py-2 rounded-xl bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 text-xs font-extrabold active:scale-95 transition whitespace-nowrap">Switch Room</button>
+        </div>
+      </div>
+
+      <div class="space-y-2">
+        <label class="text-[10px] font-bold uppercase tracking-wider text-gray-400">Players &amp; Avatar Colours</label>
+        <div id="settingsPlayersList" class="space-y-2"></div>
+      </div>
+
+      <div class="pt-1 space-y-2 border-t border-white/10">
+        <label class="text-[10px] font-bold uppercase tracking-wider text-gray-400 block">Backup &amp; Demo Data</label>
+        <button onclick="loadDemoTiebreakerData()" class="w-full py-2.5 px-3 rounded-xl bg-amber-500/15 border border-amber-500/35 text-amber-300 text-xs font-bold active:scale-95 transition">Load Demo Data (2-Way Tiebreaker)</button>
+        <div class="grid grid-cols-2 gap-2">
+          <button onclick="exportJSON()" class="py-2.5 px-3 rounded-xl bg-white/5 border border-white/15 text-gray-200 text-xs font-bold active:scale-95 transition">Export JSON</button>
+          <label class="py-2.5 px-3 rounded-xl bg-white/5 border border-white/15 text-gray-200 text-xs font-bold text-center cursor-pointer active:scale-95 transition">
+            Import JSON
+            <input type="file" accept=".json" onchange="importJSON(event)" class="hidden" />
+          </label>
+        </div>
+        <div class="pt-1 space-y-2">
+          <label class="text-[10px] font-bold text-gray-400 uppercase tracking-wider block">Granular Reset Controls</label>
+          <button onclick="openConfirmResetSeason()" class="w-full py-2.5 px-3 rounded-xl bg-emerald-500/15 border border-emerald-500/35 text-emerald-300 text-xs font-bold text-left flex items-center justify-between active:scale-95 transition">
+            <span>Reset Season (New Season)</span>
+            <span class="text-[10px] text-emerald-400/80 font-semibold">Keeps All-Time</span>
+          </button>
+          <div class="grid grid-cols-2 gap-2">
+            <button onclick="openConfirmClearHistory()" class="py-2.5 px-2.5 rounded-xl bg-amber-500/15 border border-amber-500/35 text-amber-300 text-xs font-bold active:scale-95 transition">Reset History Only</button>
+            <button onclick="openConfirmResetAllTime()" class="py-2.5 px-2.5 rounded-xl bg-orange-500/15 border border-orange-500/35 text-orange-300 text-xs font-bold active:scale-95 transition">Reset All-Time</button>
+          </div>
+          <button onclick="openConfirmFactoryReset()" class="w-full py-2.5 px-3 rounded-xl bg-rose-500/15 border border-rose-500/35 text-rose-300 text-xs font-bold active:scale-95 transition">Factory Reset (Everything)</button>
+        </div>
+      </div>
+
+      <button onclick="saveSettings()" class="w-full py-3 rounded-xl bg-emerald-500 text-[#07130E] text-xs font-extrabold active:scale-95 transition">Save Changes</button>
+    </div>
+
+    <!-- Generic Confirmation Modal -->
+    <div id="confirmModal" class="modal-card hidden w-full max-w-md bg-[#141B23] border border-white/15 rounded-3xl p-5 space-y-4 shadow-2xl">
+      <h3 id="confirmModalTitle" class="text-base font-extrabold text-white">Confirm Action</h3>
+      <p id="confirmModalMessage" class="text-xs text-gray-300 leading-relaxed"></p>
+      <div class="grid grid-cols-2 gap-2.5">
+        <button onclick="closeModals()" class="py-3 rounded-xl bg-white/10 text-gray-200 text-xs font-bold">Cancel</button>
+        <button id="confirmModalActionBtn" class="py-3 rounded-xl bg-emerald-500 text-[#07130E] text-xs font-extrabold active:scale-95 transition">Confirm</button>
+      </div>
+    </div>
+
+  </div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
+    import { getDatabase, ref, get, set, update, onValue } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-database.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyCYPa9HNo_nGEFvSAYRgqayZ-i638H9MbI",
+      authDomain: "seabass-snooker.firebaseapp.com",
+      databaseURL: "https://seabass-snooker-default-rtdb.europe-west1.firebasedatabase.app",
+      projectId: "seabass-snooker",
+      storageBucket: "seabass-snooker.firebasestorage.app",
+      messagingSenderId: "441227665156",
+      appId: "1:441227665156:web:5696731c9e467c33737a51",
+      measurementId: "G-J2XV9Y8XT4"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const db = getDatabase(app);
+
+    const ROOM_STORAGE_KEY = 'snooker_league_room_code_v1';
+    let LEAGUE_ROOM_CODE = localStorage.getItem(ROOM_STORAGE_KEY) || 'np10-snooker-s1';
+    let unsubscribeRoom = null;
+    let isRemoteApplying = false;
+
+    const STORAGE_KEY = 'snooker_league_4p_v2';
+    const CLEARANCE_ORDER = ['yellow', 'green', 'brown', 'blue', 'pink', 'black'];
+    const BALL_VALUES = { red: 1, yellow: 2, green: 3, brown: 4, blue: 5, pink: 6, black: 7 };
+    const BALL_CSS = {
+      red: 'bg-red-600 text-white',
+      yellow: 'bg-yellow-400 text-gray-900',
+      green: 'bg-green-600 text-white',
+      brown: 'bg-amber-800 text-white',
+      blue: 'bg-blue-600 text-white',
+      pink: 'bg-pink-500 text-white',
+      black: 'bg-zinc-900 text-white border border-white/30'
+    };
+
+    function createEmptyStats() {
+      return {
+        pottedBalls: 0,
+        missedPots: 0,
+        breaks: [],
+        highestBreak: 0,
+        foulsConceded: 0,
+        foulPointsWon: 0,
+        framesPlayed: 0,
+        matchesPlayed: 0
+      };
+    }
+
+    function createEmptyStatsMap() {
+      return {
+        0: createEmptyStats(),
+        1: createEmptyStats(),
+        2: createEmptyStats(),
+        3: createEmptyStats()
+      };
+    }
+
+    function createEmptyH2H() {
+      return Array.from({ length: 4 }, () => Array.from({ length: 4 }, () => [0, 0]));
+    }
+
+    function createFreshFixtures() {
+      return [
+        { id: 'w1m1', week: 1, label: 'Week 1', p1: 0, p2: 1, totalFrames: 3, frames: [], type: 'regular' },
+        { id: 'w1m2', week: 1, label: 'Week 1', p1: 2, p2: 3, totalFrames: 3, frames: [], type: 'regular' },
+        { id: 'w2m1', week: 2, label: 'Week 2', p1: 2, p2: 0, totalFrames: 3, frames: [], type: 'regular' },
+        { id: 'w2m2', week: 2, label: 'Week 2', p1: 1, p2: 3, totalFrames: 3, frames: [], type: 'regular' },
+        { id: 'w3m1', week: 3, label: 'Week 3', p1: 0, p2: 3, totalFrames: 3, frames: [], type: 'regular' },
+        { id: 'w3m2', week: 3, label: 'Week 3', p1: 1, p2: 2, totalFrames: 3, frames: [], type: 'regular' }
+      ];
+    }
+
+    function createDefaultState() {
+      const seasonStats = createEmptyStatsMap();
+      return {
+        leagueName: 'Winter Snooker League',
+        seasonNumber: 1,
+        players: [
+          { id: 0, name: 'Player A', color: '#10B981' },
+          { id: 1, name: 'Player B', color: '#3B82F6' },
+          { id: 2, name: 'Player C', color: '#F59E0B' },
+          { id: 3, name: 'Player D', color: '#EC4899' }
+        ],
+        fixtures: createFreshFixtures(),
+        playoffFixtures: [],
+        playoffResult: null,
+        championId: null,
+        seasonStats,
+        allTimeStats: createEmptyStatsMap(),
+        allTimeH2H: createEmptyH2H(),
+        playerStats: seasonStats,
+        activeMatchId: 'w1m1',
+        liveFrames: {}
+      };
+    }
+
+    function cloneStatsBucket(src) {
+      const base = createEmptyStats();
+      if (!src || typeof src !== 'object') return base;
+      return {
+        pottedBalls: Number(src.pottedBalls || 0),
+        missedPots: Number(src.missedPots || 0),
+        breaks: Array.isArray(src.breaks) ? [...src.breaks] : [],
+        highestBreak: Number(src.highestBreak || 0),
+        foulsConceded: Number(src.foulsConceded || 0),
+        foulPointsWon: Number(src.foulPointsWon || 0),
+        framesPlayed: Number(src.framesPlayed || 0),
+        matchesPlayed: Number(src.matchesPlayed || 0)
+      };
+    }
+
+    function normalizeFrameEntry(f, idx, m) {
+      const pA = f.playerAId ?? m.p1;
+      const pB = f.playerBId ?? m.p2;
+      const sA = Number(f.scoreA ?? f.p1Score ?? 0);
+      const sB = Number(f.scoreB ?? f.p2Score ?? 0);
+      const wid = f.winnerId ?? f.winner ?? (sA >= sB ? pA : pB);
+      return {
+        frameNumber: Number(f.frameNumber ?? (idx + 1)),
+        playerAId: pA,
+        playerBId: pB,
+        scoreA: sA,
+        scoreB: sB,
+        winnerId: wid,
+        highestBreakA: Number(f.highestBreakA ?? 0),
+        highestBreakB: Number(f.highestBreakB ?? 0),
+        foulsA: Number(f.foulsA ?? 0),
+        foulsB: Number(f.foulsB ?? 0),
+        completedAt: f.completedAt || new Date().toISOString(),
+        source: f.source || 'live'
+      };
+    }
+
+    function normalizeState(parsed) {
+      if (!parsed || typeof parsed !== 'object') return createDefaultState();
+      parsed.seasonNumber = Number(parsed.seasonNumber || 1);
+      parsed.leagueName = parsed.leagueName || 'Winter Snooker League';
+      if (!Array.isArray(parsed.players) || parsed.players.length !== 4) {
+        parsed.players = createDefaultState().players;
+      }
+      parsed.fixtures = Array.isArray(parsed.fixtures) ? parsed.fixtures : createFreshFixtures();
+      parsed.playoffFixtures = Array.isArray(parsed.playoffFixtures) ? parsed.playoffFixtures : [];
+      if (typeof parsed.playoffResult === 'undefined') parsed.playoffResult = null;
+      if (typeof parsed.championId === 'undefined') parsed.championId = null;
+      parsed.liveFrames = parsed.liveFrames && typeof parsed.liveFrames === 'object' ? parsed.liveFrames : {};
+      [...parsed.fixtures, ...parsed.playoffFixtures].forEach(m => {
+        const cap = getMatchFrameCap(m);
+        if (!Array.isArray(m.frames)) m.frames = [];
+        const normalized = m.frames.map((f, idx) => normalizeFrameEntry(f, idx, m));
+        // Deduplicate by frameNumber (1..cap) and hard-clamp to match cap
+        const byNum = new Map();
+        normalized.forEach(f => {
+          const fn = Number(f.frameNumber);
+          if (fn >= 1 && fn <= cap && !byNum.has(fn)) {
+            byNum.set(fn, f);
+          }
+        });
+        m.frames = Array.from(byNum.values())
+          .sort((a, b) => a.frameNumber - b.frameNumber)
+          .slice(0, cap);
+      });
+      const legacy = parsed.playerStats || createEmptyStatsMap();
+      const sMap = createEmptyStatsMap();
+      const aMap = createEmptyStatsMap();
+      [0, 1, 2, 3].forEach(id => {
+        sMap[id] = cloneStatsBucket(parsed.seasonStats?.[id] ?? legacy[id]);
+        aMap[id] = cloneStatsBucket(parsed.allTimeStats?.[id] ?? sMap[id]);
+      });
+      parsed.seasonStats = sMap;
+      parsed.allTimeStats = aMap;
+      parsed.playerStats = sMap;
+      if (!Array.isArray(parsed.allTimeH2H) || parsed.allTimeH2H.length !== 4) {
+        const h2h = createEmptyH2H();
+        parsed.fixtures.forEach(m => {
+          m.frames.forEach(f => {
+            const wid = f.winnerId;
+            if (wid === m.p1) { h2h[m.p1][m.p2][0]++; h2h[m.p2][m.p1][1]++; }
+            else { h2h[m.p2][m.p1][0]++; h2h[m.p1][m.p2][1]++; }
+          });
+        });
+        parsed.allTimeH2H = h2h;
+      }
+      if (!parsed.activeMatchId) parsed.activeMatchId = 'w1m1';
+      return parsed;
+    }
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return createDefaultState();
+        return normalizeState(JSON.parse(raw));
+      } catch (err) {
+        console.warn('Failed to load state, resetting to defaults:', err);
+        return createDefaultState();
+      }
+    }
+
+    let state = loadState();
+    let statsScope = 'season';
+    let selectedFoulPts = 4;
+    let foulRemoveReds = 0;
+    let pendingMissOffender = null;
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (err) {
+        console.warn('Failed to save state:', err);
+      }
+    }
+
+    function setCloudStatus(mode, label) {
+      const pill = document.getElementById('cloudStatusPill');
+      const dot = document.getElementById('cloudStatusDot');
+      const txt = document.getElementById('cloudStatusText');
+      if (!pill || !dot || !txt) return;
+      txt.textContent = label;
+      if (mode === 'synced') {
+        pill.className = 'px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-emerald-500/15 border border-emerald-500/35 text-emerald-300 flex items-center gap-1';
+        dot.className = 'w-1.5 h-1.5 rounded-full bg-emerald-400';
+      } else if (mode === 'saving') {
+        pill.className = 'px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-amber-500/15 border border-amber-500/35 text-amber-300 flex items-center gap-1';
+        dot.className = 'w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse';
+      } else {
+        pill.className = 'px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-white/5 border border-white/10 text-gray-400 flex items-center gap-1';
+        dot.className = 'w-1.5 h-1.5 rounded-full bg-gray-400';
+      }
+    }
+
+    function roomPath(sub = '') {
+      return sub ? `leagues/${LEAGUE_ROOM_CODE}/${sub}` : `leagues/${LEAGUE_ROOM_CODE}`;
+    }
+
+    async function writeCloudPaths(payload) {
+      if (isRemoteApplying) return;
+      setCloudStatus('saving', 'Saving…');
+      try {
+        await update(ref(db, roomPath()), payload);
+        setCloudStatus('synced', 'Cloud Synced');
+      } catch (err) {
+        console.warn('Cloud write failed:', err);
+        setCloudStatus('offline', 'Offline');
+      }
+    }
+
+    async function syncFixtureToCloud(fixtureId) {
+      const m = getMatchById(fixtureId);
+      if (!m) return;
+      const payload = {};
+      payload[`fixtures/${fixtureId}`] = m;
+      payload['stats'] = {
+        seasonStats: state.seasonStats,
+        allTimeStats: state.allTimeStats,
+        allTimeH2H: state.allTimeH2H
+      };
+      payload['playoffResult'] = {
+        championId: state.championId ?? null,
+        playoffResult: state.playoffResult ?? null,
+        playoffFixtures: state.playoffFixtures || []
+      };
+      await writeCloudPaths(payload);
+    }
+
+    async function syncMetaAndPlayersToCloud() {
+      await writeCloudPaths({
+        meta: {
+          leagueName: state.leagueName,
+          seasonNumber: state.seasonNumber,
+          updatedAt: new Date().toISOString()
+        },
+        players: state.players
+      });
+    }
+
+    async function syncFullSeasonToCloud() {
+      const fixturesObj = {};
+      state.fixtures.forEach(m => { fixturesObj[m.id] = m; });
+      await writeCloudPaths({
+        meta: {
+          leagueName: state.leagueName,
+          seasonNumber: state.seasonNumber,
+          updatedAt: new Date().toISOString()
+        },
+        players: state.players,
+        fixtures: fixturesObj,
+        stats: {
+          seasonStats: state.seasonStats,
+          allTimeStats: state.allTimeStats,
+          allTimeH2H: state.allTimeH2H
+        },
+        playoffResult: {
+          championId: state.championId ?? null,
+          playoffResult: state.playoffResult ?? null,
+          playoffFixtures: state.playoffFixtures || []
+        }
+      });
+    }
+
+    function applyCloudSnapshot(val) {
+      if (!val || typeof val !== 'object') return false;
+      isRemoteApplying = true;
+      try {
+        if (val.meta) {
+          if (val.meta.leagueName) state.leagueName = val.meta.leagueName;
+          if (val.meta.seasonNumber) state.seasonNumber = Number(val.meta.seasonNumber);
+        }
+        if (Array.isArray(val.players) && val.players.length === 4) {
+          state.players = val.players;
+        }
+        if (val.fixtures && typeof val.fixtures === 'object') {
+          const merged = createFreshFixtures().map(def => {
+            const remote = val.fixtures[def.id];
+            return remote ? { ...def, ...remote } : def;
+          });
+          state.fixtures = merged;
+        }
+        if (val.stats && typeof val.stats === 'object') {
+          if (val.stats.seasonStats) state.seasonStats = val.stats.seasonStats;
+          if (val.stats.allTimeStats) state.allTimeStats = val.stats.allTimeStats;
+          if (val.stats.allTimeH2H) state.allTimeH2H = val.stats.allTimeH2H;
+          state.playerStats = state.seasonStats;
+        }
+        if (val.playoffResult && typeof val.playoffResult === 'object') {
+          state.championId = val.playoffResult.championId ?? null;
+          state.playoffResult = val.playoffResult.playoffResult ?? null;
+          state.playoffFixtures = Array.isArray(val.playoffResult.playoffFixtures)
+            ? val.playoffResult.playoffFixtures
+            : [];
+        }
+        state = normalizeState(state);
+        saveState();
+        renderAll();
+      } finally {
+        isRemoteApplying = false;
+      }
+      return true;
+    }
+
+    async function manualCloudSync() {
+      setCloudStatus('saving', 'Syncing…');
+      try {
+        const snap = await get(ref(db, roomPath()));
+        if (snap.exists()) {
+          applyCloudSnapshot(snap.val());
+          setCloudStatus('synced', 'Cloud Synced');
+          showToast('Synced from cloud');
+        } else {
+          await syncFullSeasonToCloud();
+          showToast('Initialized cloud room');
+        }
+      } catch (err) {
+        console.warn('Manual sync failed:', err);
+        setCloudStatus('offline', 'Offline');
+        showToast('Offline — using local cache');
+      }
+    }
+
+    function attachRoomListener() {
+      if (typeof unsubscribeRoom === 'function') {
+        unsubscribeRoom();
+        unsubscribeRoom = null;
+      }
+      const badge = document.getElementById('roomCodeBadge');
+      if (badge) badge.textContent = LEAGUE_ROOM_CODE;
+      try {
+        unsubscribeRoom = onValue(ref(db, roomPath()), snap => {
+          if (snap.exists()) {
+            applyCloudSnapshot(snap.val());
+            setCloudStatus('synced', 'Cloud Synced');
+          } else {
+            syncFullSeasonToCloud();
+          }
+        }, err => {
+          console.warn('Realtime listener error:', err);
+          setCloudStatus('offline', 'Offline');
+        });
+      } catch (err) {
+        console.warn('Failed to attach listener:', err);
+        setCloudStatus('offline', 'Offline');
+      }
+    }
+
+    async function switchLeagueRoom() {
+      const input = document.getElementById('settingsRoomCode');
+      const next = (input?.value || '').trim().toLowerCase().replace(/[^a-z0-9-_]/g, '');
+      if (!next) {
+        showToast('Enter a valid room code');
+        return;
+      }
+      LEAGUE_ROOM_CODE = next;
+      localStorage.setItem(ROOM_STORAGE_KEY, LEAGUE_ROOM_CODE);
+      attachRoomListener();
+      await manualCloudSync();
+      closeModals();
+    }
+
+    function getAllMatches() {
+      return [...(state.fixtures || []), ...(state.playoffFixtures || [])];
+    }
+
+    function getMatchById(id) {
+      return getAllMatches().find(m => m.id === id) || state.fixtures[0];
+    }
+
+    function getMatchFrameCap(m) {
+      if (!m) return 3;
+      if (m.type === 'playoff') {
+        return Number(m.totalFrames || m.maxFrames || 3) === 1 ? 1 : 3;
+      }
+      return 3;
+    }
+
+    function getPlayer(id) {
+      return state.players.find(p => p.id === id) || state.players[0];
+    }
+
+    function updatePlayerStat(pid, fn) {
+      if (!state.seasonStats[pid]) state.seasonStats[pid] = createEmptyStats();
+      if (!state.allTimeStats[pid]) state.allTimeStats[pid] = createEmptyStats();
+      fn(state.seasonStats[pid]);
+      fn(state.allTimeStats[pid]);
+      state.playerStats = state.seasonStats;
+    }
+
+    function setStatsScope(scope) {
+      statsScope = scope === 'allTime' ? 'allTime' : 'season';
+      renderStats();
+    }
+
+    function createFreshLiveFrame() {
+      return {
+        scores: [0, 0],
+        activeTurn: 0,
+        redsRemaining: 15,
+        clearanceIdx: 0,
+        inClearance: false,
+        awaitingColour: false,
+        onColour: false,
+        freeBall: false,
+        currentBreak: 0,
+        breakBalls: [],
+        frameHighBreaks: [0, 0],
+        frameFouls: [0, 0],
+        undoStack: []
+      };
+    }
+
+    function getActiveFrame(matchId) {
+      if (!state.liveFrames[matchId]) {
+        state.liveFrames[matchId] = createFreshLiveFrame();
+      }
+      const f = state.liveFrames[matchId];
+      if (typeof f.awaitingColour !== 'boolean') f.awaitingColour = false;
+      if (typeof f.inClearance !== 'boolean') f.inClearance = false;
+      if (typeof f.clearanceIdx !== 'number') f.clearanceIdx = 0;
+      if (!Array.isArray(f.breakBalls)) f.breakBalls = [];
+      if (!Array.isArray(f.undoStack)) f.undoStack = [];
+      if (!Array.isArray(f.frameHighBreaks)) f.frameHighBreaks = [0, 0];
+      if (!Array.isArray(f.frameFouls)) f.frameFouls = [0, 0];
+      return f;
+    }
+
+    function getActivePlayerId(frame) {
+      const m = getMatchById(state.activeMatchId);
+      return frame.activeTurn === 0 ? m.p1 : m.p2;
+    }
+
+    function pushUndoSnapshot(frame) {
+      frame.undoStack.push({
+        scores: [...frame.scores],
+        activeTurn: frame.activeTurn,
+        redsRemaining: frame.redsRemaining,
+        clearanceIdx: frame.clearanceIdx,
+        inClearance: frame.inClearance,
+        awaitingColour: frame.awaitingColour,
+        onColour: frame.onColour,
+        freeBall: frame.freeBall,
+        currentBreak: frame.currentBreak,
+        breakBalls: frame.breakBalls.map(b => ({ ...b })),
+        frameHighBreaks: [...frame.frameHighBreaks],
+        frameFouls: [...frame.frameFouls]
+      });
+      if (frame.undoStack.length > 60) frame.undoStack.shift();
+    }
+
+    function undoAction() {
+      const frame = getActiveFrame(state.activeMatchId);
+      if (!frame.undoStack.length) {
+        showToast('Nothing to undo');
+        return;
+      }
+      const snap = frame.undoStack.pop();
+      frame.scores = snap.scores;
+      frame.activeTurn = snap.activeTurn;
+      frame.redsRemaining = snap.redsRemaining;
+      frame.clearanceIdx = snap.clearanceIdx;
+      frame.inClearance = snap.inClearance;
+      frame.awaitingColour = snap.awaitingColour;
+      frame.onColour = snap.onColour;
+      frame.freeBall = snap.freeBall;
+      frame.currentBreak = snap.currentBreak;
+      frame.breakBalls = snap.breakBalls;
+      frame.frameHighBreaks = snap.frameHighBreaks;
+      frame.frameFouls = snap.frameFouls;
+      saveState();
+      renderLiveScoreboard();
+      showToast('Undid last action');
+    }
+
+    function calcPointsRemaining(frame) {
+      if (frame.redsRemaining > 0) {
+        const bonus = frame.awaitingColour ? 7 : 0;
+        return frame.redsRemaining * 8 + bonus + 27;
+      }
+      if (frame.awaitingColour && !frame.inClearance) {
+        return 7 + 27;
+      }
+      let total = 0;
+      for (let i = frame.clearanceIdx; i < CLEARANCE_ORDER.length; i++) {
+        total += BALL_VALUES[CLEARANCE_ORDER[i]];
+      }
+      return total;
+    }
+
+    function setActiveTurn(side) {
+      const frame = getActiveFrame(state.activeMatchId);
+      if (frame.activeTurn === side) return;
+      frame.activeTurn = side;
+      frame.currentBreak = 0;
+      frame.breakBalls = [];
+      if (frame.redsRemaining > 0) {
+        frame.awaitingColour = false;
+        frame.onColour = false;
+      }
+      saveState();
+      renderLiveScoreboard();
+    }
+
+    function switchTurnOnly() {
+      const frame = getActiveFrame(state.activeMatchId);
+      pushUndoSnapshot(frame);
+      frame.activeTurn = frame.activeTurn === 0 ? 1 : 0;
+      frame.currentBreak = 0;
+      frame.breakBalls = [];
+      frame.freeBall = false;
+      if (frame.redsRemaining > 0) {
+        frame.awaitingColour = false;
+        frame.onColour = false;
+      }
+      saveState();
+      closeModals();
+      renderLiveScoreboard();
+      showToast('Turn switched');
+    }
+
+    function potBall(ball) {
+      const frame = getActiveFrame(state.activeMatchId);
+      const activePid = getActivePlayerId(frame);
+
+      pushUndoSnapshot(frame);
+
+      // FREE BALL ACTIVE
+      if (frame.freeBall) {
+        if (frame.redsRemaining > 0) {
+          // Reds-on phase: any ball awards 1 pt, spots back, redsRemaining unchanged
+          frame.scores[frame.activeTurn] += 1;
+          frame.currentBreak += 1;
+          frame.breakBalls.push({ color: ball, pts: 1 });
+          frame.freeBall = false;
+          frame.awaitingColour = true;
+          frame.onColour = true;
+          showToast('Free Ball potted (+1 pt • colour now on)');
+        } else {
+          // Colours clearance phase: only balls at or after clearanceIdx allowed
+          if (ball === 'red') {
+            frame.undoStack.pop();
+            return;
+          }
+          const idx = CLEARANCE_ORDER.indexOf(ball);
+          if (idx < frame.clearanceIdx) {
+            frame.undoStack.pop();
+            return;
+          }
+          const targetBall = CLEARANCE_ORDER[frame.clearanceIdx];
+          const pts = BALL_VALUES[targetBall];
+          frame.scores[frame.activeTurn] += pts;
+          frame.currentBreak += pts;
+          frame.breakBalls.push({ color: ball, pts });
+          frame.freeBall = false;
+          // Do NOT advance clearanceIdx on Free Ball pot
+          showToast(`Free Ball potted (+${pts} pts • stays on ${targetBall})`);
+        }
+        updatePlayerStat(activePid, s => { s.pottedBalls++; });
+        if (frame.currentBreak > frame.frameHighBreaks[frame.activeTurn]) {
+          frame.frameHighBreaks[frame.activeTurn] = frame.currentBreak;
+        }
+        updatePlayerStat(activePid, s => {
+          if (frame.currentBreak > s.highestBreak) s.highestBreak = frame.currentBreak;
+        });
+        saveState();
+        renderLiveScoreboard();
+        return;
+      }
+
+      // NORMAL PLAY: REDS REMAINING (> 0)
+      if (frame.redsRemaining > 0) {
+        if (ball === 'red') {
+          frame.redsRemaining -= 1;
+          frame.scores[frame.activeTurn] += 1;
+          frame.currentBreak += 1;
+          frame.breakBalls.push({ color: 'red', pts: 1 });
+          frame.onColour = true;
+          frame.awaitingColour = true;
+          if (frame.redsRemaining === 0) {
+            frame.inClearance = false;
+            frame.clearanceIdx = 0;
+          }
+          updatePlayerStat(activePid, s => { s.pottedBalls++; });
+        } else {
+          if (!frame.awaitingColour) {
+            frame.undoStack.pop();
+            return;
+          }
+          const pts = BALL_VALUES[ball];
+          frame.scores[frame.activeTurn] += pts;
+          frame.currentBreak += pts;
+          frame.breakBalls.push({ color: ball, pts });
+          frame.onColour = false;
+          frame.awaitingColour = false;
+          updatePlayerStat(activePid, s => { s.pottedBalls++; });
+        }
+      } else if (frame.awaitingColour && !frame.inClearance) {
+        // FIRST COLOUR SHOT AFTER THE LAST RED (Bonus colour before Yellow clearance)
+        if (ball === 'red') {
+          frame.undoStack.pop();
+          return;
+        }
+        const pts = BALL_VALUES[ball];
+        frame.scores[frame.activeTurn] += pts;
+        frame.currentBreak += pts;
+        frame.breakBalls.push({ color: ball, pts });
+        frame.onColour = false;
+        frame.awaitingColour = false;
+        frame.inClearance = true;
+        frame.clearanceIdx = 0;
+        updatePlayerStat(activePid, s => { s.pottedBalls++; });
+        showToast('Clearance started — Yellow (2) is on');
+      } else {
+        // COLOURS CLEARANCE (Strict single-ball highlight)
+        if (ball === 'red') {
+          frame.undoStack.pop();
+          return;
+        }
+        const idx = CLEARANCE_ORDER.indexOf(ball);
+        if (idx !== frame.clearanceIdx) {
+          frame.undoStack.pop();
+          return;
+        }
+        const pts = BALL_VALUES[ball];
+        frame.scores[frame.activeTurn] += pts;
+        frame.currentBreak += pts;
+        frame.breakBalls.push({ color: ball, pts });
+        frame.clearanceIdx = idx + 1;
+        updatePlayerStat(activePid, s => { s.pottedBalls++; });
+      }
+
+      if (frame.currentBreak > frame.frameHighBreaks[frame.activeTurn]) {
+        frame.frameHighBreaks[frame.activeTurn] = frame.currentBreak;
+      }
+      updatePlayerStat(activePid, s => {
+        if (frame.currentBreak > s.highestBreak) s.highestBreak = frame.currentBreak;
+      });
+
+      saveState();
+      renderLiveScoreboard();
+    }
+
+    function finalizeBreakStat(frame, countAsMiss) {
+      const pid = getActivePlayerId(frame);
+      updatePlayerStat(pid, s => {
+        if (frame.currentBreak > 0) {
+          s.breaks.push(frame.currentBreak);
+          if (frame.currentBreak > s.highestBreak) s.highestBreak = frame.currentBreak;
+        }
+        if (countAsMiss) s.missedPots++;
+      });
+      frame.currentBreak = 0;
+      frame.breakBalls = [];
+    }
+
+    function openEndBreakModal() {
+      openModal('endBreakModal');
+    }
+
+    function confirmEndBreak(isMiss) {
+      const frame = getActiveFrame(state.activeMatchId);
+      pushUndoSnapshot(frame);
+      finalizeBreakStat(frame, isMiss);
+      frame.activeTurn = frame.activeTurn === 0 ? 1 : 0;
+      frame.freeBall = false;
+      if (frame.redsRemaining > 0) {
+        frame.awaitingColour = false;
+        frame.onColour = false;
+      }
+      saveState();
+      closeModals();
+      renderLiveScoreboard();
+      renderStats();
+      showToast(isMiss ? 'Visit ended (Missed Pot)' : 'Visit ended (Safety)');
+    }
+
+    function openFoulModal() {
+      selectedFoulPts = 4;
+      foulRemoveReds = 0;
+      document.getElementById('foulMissCheck').checked = false;
+      document.getElementById('foulFreeBallCheck').checked = false;
+      document.getElementById('foulRedsVal').textContent = '0';
+      selectFoulPts(4);
+      openModal('foulModal');
+    }
+
+    function selectFoulPts(pts) {
+      selectedFoulPts = pts;
+      [4, 5, 6, 7].forEach(p => {
+        const btn = document.getElementById('foulPts' + p);
+        if (!btn) return;
+        btn.className = p === pts
+          ? 'foul-pt-btn py-2.5 rounded-xl bg-rose-500 text-white text-sm font-black'
+          : 'foul-pt-btn py-2.5 rounded-xl bg-white/10 text-gray-200 text-sm font-black';
+      });
+    }
+
+    function adjustFoulReds(delta) {
+      const frame = getActiveFrame(state.activeMatchId);
+      foulRemoveReds = Math.max(0, Math.min(frame.redsRemaining, foulRemoveReds + delta));
+      document.getElementById('foulRedsVal').textContent = String(foulRemoveReds);
+    }
+
+    function confirmFoul() {
+      const frame = getActiveFrame(state.activeMatchId);
+      const isMiss = document.getElementById('foulMissCheck').checked;
+      const isFree = document.getElementById('foulFreeBallCheck').checked;
+      const offenderSide = frame.activeTurn;
+      const oppSide = offenderSide === 0 ? 1 : 0;
+      const offenderPid = getActivePlayerId(frame);
+      const oppPid = oppSide === 0 ? getMatchById(state.activeMatchId).p1 : getMatchById(state.activeMatchId).p2;
+
+      pushUndoSnapshot(frame);
+      frame.scores[oppSide] += selectedFoulPts;
+      frame.frameFouls[offenderSide] = (frame.frameFouls[offenderSide] || 0) + 1;
+      frame.redsRemaining = Math.max(0, frame.redsRemaining - foulRemoveReds);
+      updatePlayerStat(offenderPid, s => { s.foulsConceded++; });
+      updatePlayerStat(oppPid, s => { s.foulPointsWon += selectedFoulPts; });
+      if (frame.currentBreak > 0) {
+        updatePlayerStat(offenderPid, s => { s.breaks.push(frame.currentBreak); });
+      }
+      frame.currentBreak = 0;
+      frame.breakBalls = [];
+      frame.freeBall = isFree;
+      frame.activeTurn = oppSide;
+      if (frame.redsRemaining > 0) {
+        frame.awaitingColour = false;
+        frame.onColour = false;
+      }
+
+      saveState();
+      closeModals();
+      renderLiveScoreboard();
+
+      if (isMiss) {
+        pendingMissOffender = offenderSide;
+        const offName = getPlayer(offenderPid).name;
+        const oppName = getPlayer(oppPid).name;
+        document.getElementById('missDecisionText').textContent =
+          `+${selectedFoulPts} pts awarded to ${oppName}. Choose whether ${oppName} plays on or enforces a Miss (returning turn to ${offName} with Break reset).`;
+        openModal('missDecisionModal');
+      } else {
+        showToast(`Foul (+${selectedFoulPts} pts)${isFree ? ' • Free Ball active' : ''}`);
+      }
+    }
+
+    function resolveMissDecision(choice) {
+      const frame = getActiveFrame(state.activeMatchId);
+      if (choice === 'replay' && pendingMissOffender !== null) {
+        frame.activeTurn = pendingMissOffender;
+        frame.currentBreak = 0;
+        frame.breakBalls = [];
+        frame.freeBall = false;
+        if (frame.redsRemaining > 0) {
+          frame.awaitingColour = false;
+          frame.onColour = false;
+        }
+        saveState();
+        showToast('Miss enforced — replay shot');
+      } else {
+        showToast('Opponent plays on');
+      }
+      pendingMissOffender = null;
+      closeModals();
+      renderLiveScoreboard();
+    }
+
+    function openMoreMenuModal() {
+      openModal('moreMenuModal');
+    }
+
+    function toggleFreeBallManual() {
+      const frame = getActiveFrame(state.activeMatchId);
+      pushUndoSnapshot(frame);
+      frame.freeBall = !frame.freeBall;
+      saveState();
+      closeModals();
+      renderLiveScoreboard();
+      showToast(frame.freeBall ? 'Free Ball activated' : 'Free Ball cleared');
+    }
+
+    function openConfirmResetMatch() {
+      const m = getMatchById(state.activeMatchId);
+      const p1 = getPlayer(m.p1);
+      const p2 = getPlayer(m.p2);
+      document.getElementById('confirmModalTitle').textContent = `Reset ${p1.name} vs ${p2.name}?`;
+      document.getElementById('confirmModalMessage').textContent =
+        'Reset all frames and live scores for this match? (Stats/history from this match will be recalculated.)';
+      const btn = document.getElementById('confirmModalActionBtn');
+      btn.className = 'py-3 rounded-xl bg-rose-500 text-white text-xs font-extrabold active:scale-95 transition';
+      btn.textContent = 'Reset Match';
+      btn.onclick = () => {
+        m.frames = [];
+        state.liveFrames[m.id] = createFreshLiveFrame();
+        if (m.type === 'regular') {
+          state.playoffResult = null;
+          state.championId = null;
+        }
+        saveState();
+        syncFixtureToCloud(m.id);
+        closeModals();
+        renderAll();
+        showToast('Match reset to Frame 1 (0–0)');
+      };
+      openModal('confirmModal');
+    }
+
+    let editingFramesDraft = [];
+
+    function openEditFramesModal() {
+      const m = getMatchById(state.activeMatchId);
+      const p1 = getPlayer(m.p1);
+      const p2 = getPlayer(m.p2);
+      document.getElementById('editFramesSubtitle').textContent = `${m.label}: ${p1.name} vs ${p2.name}`;
+      editingFramesDraft = m.frames.map(f => ({ ...f }));
+      renderEditFramesBody();
+      openModal('editFramesModal');
+    }
+
+    function renderEditFramesBody() {
+      const m = getMatchById(state.activeMatchId);
+      const p1 = getPlayer(m.p1);
+      const p2 = getPlayer(m.p2);
+      const body = document.getElementById('editFramesBody');
+      const actions = document.getElementById('editFramesActions');
+
+      if (editingFramesDraft.length === 0) {
+        body.innerHTML = `<p class="text-xs text-gray-400 text-center py-4">No completed frames to edit.</p>`;
+        actions.innerHTML = `<button onclick="saveEditedFrames()" class="col-span-2 py-3 rounded-xl bg-emerald-500 text-[#07130E] text-xs font-extrabold">Save &amp; Close</button>`;
+        return;
+      }
+
+      actions.innerHTML = `
+        <button onclick="closeModals()" class="py-3 rounded-xl bg-white/10 text-gray-200 text-xs font-bold">Cancel</button>
+        <button onclick="saveEditedFrames()" class="py-3 rounded-xl bg-emerald-500 text-[#07130E] text-xs font-extrabold active:scale-95 transition">Save Changes</button>
+      `;
+
+      body.innerHTML = editingFramesDraft.map((f, idx) => `
+        <div class="p-3 rounded-2xl bg-[#0B0F14] border border-white/10 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-extrabold text-emerald-400">Frame ${idx + 1}</span>
+            <button onclick="deleteDraftFrame(${idx})" class="px-2 py-1 rounded-lg bg-rose-500/15 border border-rose-500/35 text-[10px] font-bold text-rose-300 active:scale-95 transition">Delete Frame</button>
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label class="text-[10px] font-semibold text-gray-400 block mb-1 truncate">${p1.name} Score</label>
+              <input type="number" min="0" value="${f.scoreA}" onchange="updateDraftFrameField(${idx}, 'scoreA', this.value)" class="w-full bg-[#141B23] border border-white/15 rounded-lg px-2.5 py-1.5 text-xs font-bold text-white tabular focus:outline-none focus:border-emerald-500" />
+            </div>
+            <div>
+              <label class="text-[10px] font-semibold text-gray-400 block mb-1 truncate">${p2.name} Score</label>
+              <input type="number" min="0" value="${f.scoreB}" onchange="updateDraftFrameField(${idx}, 'scoreB', this.value)" class="w-full bg-[#141B23] border border-white/15 rounded-lg px-2.5 py-1.5 text-xs font-bold text-white tabular focus:outline-none focus:border-emerald-500" />
+            </div>
+          </div>
+          <div>
+            <label class="text-[10px] font-semibold text-gray-400 block mb-1">Winner</label>
+            <select onchange="updateDraftFrameField(${idx}, 'winnerId', this.value)" class="w-full bg-[#141B23] border border-white/15 rounded-lg px-2.5 py-1.5 text-xs font-bold text-white focus:outline-none focus:border-emerald-500">
+              <option value="${m.p1}" ${Number(f.winnerId) === Number(m.p1) ? 'selected' : ''}>${p1.name}</option>
+              <option value="${m.p2}" ${Number(f.winnerId) === Number(m.p2) ? 'selected' : ''}>${p2.name}</option>
+            </select>
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label class="text-[10px] font-semibold text-gray-400 block mb-1 truncate">${p1.name} High Break</label>
+              <input type="number" min="0" value="${f.highestBreakA || 0}" onchange="updateDraftFrameField(${idx}, 'highestBreakA', this.value)" class="w-full bg-[#141B23] border border-white/15 rounded-lg px-2.5 py-1.5 text-xs font-bold text-amber-400 tabular focus:outline-none focus:border-emerald-500" />
+            </div>
+            <div>
+              <label class="text-[10px] font-semibold text-gray-400 block mb-1 truncate">${p2.name} High Break</label>
+              <input type="number" min="0" value="${f.highestBreakB || 0}" onchange="updateDraftFrameField(${idx}, 'highestBreakB', this.value)" class="w-full bg-[#141B23] border border-white/15 rounded-lg px-2.5 py-1.5 text-xs font-bold text-amber-400 tabular focus:outline-none focus:border-emerald-500" />
+            </div>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function updateDraftFrameField(idx, field, val) {
+      const m = getMatchById(state.activeMatchId);
+      const f = editingFramesDraft[idx];
+      if (!f) return;
+      const num = Math.max(0, parseInt(val, 10) || 0);
+      if (field === 'winnerId') {
+        f.winnerId = Number(val);
+      } else {
+        f[field] = num;
+        if (field === 'scoreA' || field === 'scoreB') {
+          if (f.scoreA > f.scoreB) f.winnerId = m.p1;
+          else if (f.scoreB > f.scoreA) f.winnerId = m.p2;
+        }
+      }
+      renderEditFramesBody();
+    }
+
+    function deleteDraftFrame(idx) {
+      editingFramesDraft.splice(idx, 1);
+      renderEditFramesBody();
+    }
+
+    function saveEditedFrames() {
+      const m = getMatchById(state.activeMatchId);
+      const cap = getMatchFrameCap(m);
+      m.frames = editingFramesDraft.slice(0, cap).map((f, idx) => ({
+        ...f,
+        frameNumber: idx + 1,
+        playerAId: m.p1,
+        playerBId: m.p2,
+        scoreA: Number(f.scoreA || 0),
+        scoreB: Number(f.scoreB || 0),
+        winnerId: Number(f.winnerId ?? (f.scoreA >= f.scoreB ? m.p1 : m.p2)),
+        highestBreakA: Number(f.highestBreakA || 0),
+        highestBreakB: Number(f.highestBreakB || 0),
+        source: f.source || 'manual'
+      }));
+      // Ensure season highestBreak reflects any edited frame high breaks
+      m.frames.forEach(f => {
+        if (f.highestBreakA > (state.seasonStats[m.p1]?.highestBreak || 0)) {
+          state.seasonStats[m.p1].highestBreak = f.highestBreakA;
+        }
+        if (f.highestBreakB > (state.seasonStats[m.p2]?.highestBreak || 0)) {
+          state.seasonStats[m.p2].highestBreak = f.highestBreakB;
+        }
+      });
+      state.liveFrames[m.id] = createFreshLiveFrame();
+      saveState();
+      syncFixtureToCloud(m.id);
+      closeModals();
+      renderAll();
+      showToast('Completed frames updated');
+    }
+
+    function openFinishFrameModal() {
+      const m = getMatchById(state.activeMatchId);
+      const cap = getMatchFrameCap(m);
+      if (m.frames.length >= cap) {
+        showToast(`Match complete (${cap}/${cap} frames) — select another fixture`);
+        return;
+      }
+      const frame = getActiveFrame(m.id);
+      const p1 = getPlayer(m.p1);
+      const p2 = getPlayer(m.p2);
+      const s0 = frame.scores[0];
+      const s1 = frame.scores[1];
+      const fNum = m.frames.length + 1;
+      const leaderIsP1 = s0 > s1;
+      const leaderIsP2 = s1 > s0;
+
+      document.getElementById('finishFrameSummary').innerHTML = `
+        <div class="text-center space-y-1.5">
+          <div class="text-[11px] font-bold uppercase tracking-wider text-gray-400">Frame ${fNum} of ${cap}</div>
+          <div class="flex items-center justify-center gap-3 text-sm font-black tabular text-white">
+            <span class="${leaderIsP1 ? 'text-emerald-400' : ''}">${p1.name}: ${s0}</span>
+            <span class="text-gray-500">–</span>
+            <span class="${leaderIsP2 ? 'text-emerald-400' : ''}">${p2.name}: ${s1}</span>
+          </div>
+          <p class="text-[11px] text-gray-400">Confirm the frame winner or record a concession.</p>
+        </div>
+      `;
+
+      const p1FinishLabel = leaderIsP1
+        ? `${p1.name} wins (${s0}–${s1})`
+        : `Award to ${p1.name} (${p2.name} concedes)`;
+      const p2FinishLabel = leaderIsP2
+        ? `${p2.name} wins (${s1}–${s0})`
+        : `Award to ${p2.name} (${p1.name} concedes)`;
+
+      document.getElementById('finishWinnerButtons').innerHTML = `
+        <button onclick="commitFrame(${m.p1})" class="col-span-2 py-3 px-3 rounded-xl ${leaderIsP1 ? 'bg-emerald-500 text-[#07130E]' : 'bg-white/10 border border-white/15 text-gray-200'} text-xs font-extrabold active:scale-95 transition">${p1FinishLabel}</button>
+        <button onclick="commitFrame(${m.p2})" class="col-span-2 py-3 px-3 rounded-xl ${leaderIsP2 ? 'bg-emerald-500 text-[#07130E]' : 'bg-white/10 border border-white/15 text-gray-200'} text-xs font-extrabold active:scale-95 transition">${p2FinishLabel}</button>
+      `;
+      openModal('finishFrameModal');
+    }
+
+    function commitFrame(winnerPid) {
+      const m = getMatchById(state.activeMatchId);
+      const cap = getMatchFrameCap(m);
+      if (m.frames.length >= cap) {
+        closeModals();
+        renderLiveScoreboard();
+        showToast(`Match complete (${cap}/${cap} frames) — select another fixture`);
+        return;
+      }
+      const nextFrameNum = m.frames.length + 1;
+      if (m.frames.some(f => Number(f.frameNumber) === nextFrameNum)) {
+        closeModals();
+        renderLiveScoreboard();
+        showToast(`Frame ${nextFrameNum} already recorded`);
+        return;
+      }
+      const frame = getActiveFrame(m.id);
+      if (frame.currentBreak > 0) finalizeBreakStat(frame, false);
+
+      m.frames.push({
+        frameNumber: nextFrameNum,
+        playerAId: m.p1,
+        playerBId: m.p2,
+        scoreA: frame.scores[0],
+        scoreB: frame.scores[1],
+        winnerId: winnerPid,
+        highestBreakA: frame.frameHighBreaks[0] || 0,
+        highestBreakB: frame.frameHighBreaks[1] || 0,
+        foulsA: frame.frameFouls[0] || 0,
+        foulsB: frame.frameFouls[1] || 0,
+        completedAt: new Date().toISOString(),
+        source: 'live'
+      });
+
+      updatePlayerStat(m.p1, s => { s.framesPlayed++; });
+      updatePlayerStat(m.p2, s => { s.framesPlayed++; });
+      if (state.allTimeH2H) {
+        if (winnerPid === m.p1) {
+          state.allTimeH2H[m.p1][m.p2][0]++;
+          state.allTimeH2H[m.p2][m.p1][1]++;
+        } else {
+          state.allTimeH2H[m.p2][m.p1][0]++;
+          state.allTimeH2H[m.p1][m.p2][1]++;
+        }
+      }
+      if (m.frames.length >= cap) {
+        updatePlayerStat(m.p1, s => { s.matchesPlayed++; });
+        updatePlayerStat(m.p2, s => { s.matchesPlayed++; });
+      }
+
+      state.liveFrames[m.id] = createFreshLiveFrame();
+      saveState();
+      closeModals();
+      const poInfo = checkAndSyncPlayoffs();
+      syncFixtureToCloud(m.id);
+      renderAll();
+      if (poInfo && poInfo.status === 'champion' && poInfo.viaPlayoff && poInfo.champion) {
+        showToast(`Champion: ${poInfo.champion.name} (${poInfo.detail})`);
+      } else {
+        showToast(`Frame ${m.frames.length} saved!`);
+      }
+    }
+
+    function selectLiveMatch(matchId) {
+      state.activeMatchId = matchId;
+      saveState();
+      renderLiveScoreboard();
+    }
+
+    function computeStandings() {
+      const rows = state.players.map(p => ({
+        id: p.id,
+        name: p.name,
+        color: p.color,
+        played: 0,
+        won: 0,
+        lost: 0,
+        fw: 0,
+        fl: 0,
+        ptsFor: 0,
+        ptsAg: 0,
+        pts: 0,
+        hb: state.seasonStats[p.id]?.highestBreak || 0
+      }));
+      const map = Object.fromEntries(rows.map(r => [r.id, r]));
+
+      state.fixtures.forEach(m => {
+        if (m.frames.length === 0) return;
+        let w1 = 0, w2 = 0;
+        m.frames.forEach(f => {
+          map[m.p1].ptsFor += f.scoreA;
+          map[m.p1].ptsAg += f.scoreB;
+          map[m.p2].ptsFor += f.scoreB;
+          map[m.p2].ptsAg += f.scoreA;
+          if (f.winnerId === m.p1) { w1++; map[m.p1].fw++; map[m.p2].fl++; }
+          else { w2++; map[m.p2].fw++; map[m.p1].fl++; }
+        });
+        if (m.frames.length >= m.totalFrames) {
+          map[m.p1].played++;
+          map[m.p2].played++;
+          if (w1 > w2) { map[m.p1].won++; map[m.p1].pts += 3; map[m.p2].lost++; }
+          else if (w2 > w1) { map[m.p2].won++; map[m.p2].pts += 3; map[m.p1].lost++; }
+        }
+      });
+
+      rows.forEach(r => { r.fd = r.fw - r.fl; r.pd = r.ptsFor - r.ptsAg; });
+      rows.sort((a, b) => (b.pts - a.pts) || (b.fd - a.fd) || (b.pd - a.pd) || (b.fw - a.fw));
+      return rows;
+    }
+
+    function checkAndSyncPlayoffs() {
+      const standings = computeStandings();
+      const allRegularDone = state.fixtures.every(m => m.frames.length >= m.totalFrames);
+      if (!allRegularDone) return { status: 'in_progress', standings };
+
+      const topPts = standings[0].pts;
+      const tied = standings.filter(r => r.pts === topPts);
+
+      if (tied.length === 1) {
+        state.championId = tied[0].id;
+        state.playoffResult = null;
+        return { status: 'champion', viaPlayoff: false, champion: tied[0], detail: 'Regular Season Winner', standings };
+      }
+
+      if (tied.length === 2) {
+        if (state.playoffFixtures.length === 0) {
+          state.playoffFixtures = [{
+            id: 'po-final',
+            week: 4,
+            label: 'Championship Playoff',
+            p1: tied[0].id,
+            p2: tied[1].id,
+            totalFrames: 3,
+            frames: [],
+            type: 'playoff'
+          }];
+          state.championId = null;
+          state.playoffResult = null;
+          saveState();
+        }
+      } else if (tied.length >= 3) {
+        const topFD = tied[0].fd;
+        const deadlocked = tied.filter(r => r.fd === topFD);
+        if (deadlocked.length >= 3 && state.playoffFixtures.length === 0) {
+          state.playoffFixtures = [
+            { id: 'po-rr1', week: 4, label: 'Sudden-Death RR', p1: deadlocked[0].id, p2: deadlocked[1].id, totalFrames: 1, frames: [], type: 'playoff' },
+            { id: 'po-rr2', week: 4, label: 'Sudden-Death RR', p1: deadlocked[1].id, p2: deadlocked[2].id, totalFrames: 1, frames: [], type: 'playoff' },
+            { id: 'po-rr3', week: 4, label: 'Sudden-Death RR', p1: deadlocked[2].id, p2: deadlocked[0].id, totalFrames: 1, frames: [], type: 'playoff' }
+          ];
+          state.championId = null;
+          state.playoffResult = null;
+          saveState();
+        } else if (state.playoffFixtures.length === 0) {
+          state.playoffFixtures = [{
+            id: 'po-final',
+            week: 4,
+            label: 'Championship Playoff',
+            p1: tied[0].id,
+            p2: tied[1].id,
+            totalFrames: 3,
+            frames: [],
+            type: 'playoff'
+          }];
+          state.championId = null;
+          state.playoffResult = null;
+          saveState();
+        }
+      }
+
+      // Check if all generated playoff fixtures are completed
+      if (state.playoffFixtures.length > 0 && state.playoffFixtures.every(m => m.frames.length >= m.totalFrames)) {
+        if (state.playoffFixtures.length === 1) {
+          const pf = state.playoffFixtures[0];
+          const w1 = pf.frames.filter(f => f.winnerId === pf.p1).length;
+          const w2 = pf.frames.filter(f => f.winnerId === pf.p2).length;
+          const winnerId = w1 >= w2 ? pf.p1 : pf.p2;
+          const champRow = standings.find(r => r.id === winnerId) || getPlayer(winnerId);
+          const scoreStr = w1 >= w2 ? `${w1}–${w2}` : `${w2}–${w1}`;
+          state.championId = winnerId;
+          state.playoffResult = {
+            winnerId,
+            type: '3-frame',
+            score: scoreStr,
+            detail: `won tiebreaker ${scoreStr}`
+          };
+          saveState();
+          return {
+            status: 'champion',
+            viaPlayoff: true,
+            champion: champRow,
+            detail: state.playoffResult.detail,
+            standings
+          };
+        } else {
+          // 1-frame sudden-death mini round robin
+          const tally = {};
+          state.playoffFixtures.forEach(pf => {
+            if (!(pf.p1 in tally)) tally[pf.p1] = { wins: 0, ptsFor: 0, ptsAg: 0 };
+            if (!(pf.p2 in tally)) tally[pf.p2] = { wins: 0, ptsFor: 0, ptsAg: 0 };
+            pf.frames.forEach(f => {
+              tally[pf.p1].ptsFor += f.scoreA;
+              tally[pf.p1].ptsAg += f.scoreB;
+              tally[pf.p2].ptsFor += f.scoreB;
+              tally[pf.p2].ptsAg += f.scoreA;
+              if (f.winnerId === pf.p1) tally[pf.p1].wins++;
+              else tally[pf.p2].wins++;
+            });
+          });
+          const sortedPO = Object.entries(tally)
+            .map(([id, v]) => ({ id: Number(id), wins: v.wins, pd: v.ptsFor - v.ptsAg }))
+            .sort((a, b) => (b.wins - a.wins) || (b.pd - a.pd));
+          const winnerId = sortedPO[0].id;
+          const champRow = standings.find(r => r.id === winnerId) || getPlayer(winnerId);
+          const detail = `won sudden-death mini RR (${sortedPO[0].wins} wins)`;
+          state.championId = winnerId;
+          state.playoffResult = {
+            winnerId,
+            type: 'sudden-death',
+            score: `${sortedPO[0].wins} wins`,
+            detail
+          };
+          saveState();
+          return {
+            status: 'champion',
+            viaPlayoff: true,
+            champion: champRow,
+            detail,
+            standings
+          };
+        }
+      }
+
+      return { status: tied.length === 2 ? 'playoff_2' : 'playoff_3', tied, standings };
+    }
+
+    function renderTable(playoffInfo) {
+      const info = playoffInfo || checkAndSyncPlayoffs();
+      const body = document.getElementById('standingsBody');
+      const champId = info.status === 'champion' && info.champion ? info.champion.id : state.championId;
+      const isPlayoffChamp = Boolean(info.viaPlayoff || state.playoffResult?.winnerId === champId);
+
+      body.innerHTML = info.standings.map((r, idx) => {
+        const isChampRow = champId !== null && champId !== undefined && r.id === champId;
+        const rowCls = isChampRow
+          ? 'bg-emerald-500/10 hover:bg-emerald-500/15'
+          : 'hover:bg-white/[0.02]';
+        return `
+        <tr class="${rowCls}">
+          <td class="py-3 pl-4 pr-2 font-black tabular ${idx === 0 || isChampRow ? 'text-amber-400' : 'text-gray-400'}">${isChampRow ? '🏆' : idx + 1}</td>
+          <td class="py-3 px-2">
+            <div class="flex items-center gap-2">
+              <div class="w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-black text-[#0B0F14] shrink-0" style="background:${r.color}">${r.name.charAt(0)}</div>
+              <span class="font-bold text-white truncate max-w-[92px]">${r.name}</span>
+              ${isChampRow && isPlayoffChamp ? '<span class="px-1.5 py-0.5 rounded bg-amber-500/20 border border-amber-500/40 text-[9px] font-black text-amber-300 shrink-0">PO</span>' : ''}
+            </div>
+          </td>
+          <td class="py-3 px-1.5 text-center text-gray-300 tabular">${r.played}</td>
+          <td class="py-3 px-1.5 text-center text-emerald-400 font-bold tabular">${r.won}</td>
+          <td class="py-3 px-1.5 text-center text-rose-400 tabular">${r.lost}</td>
+          <td class="py-3 px-1 text-center text-emerald-300 font-semibold tabular">${r.fw}</td>
+          <td class="py-3 px-1 text-center text-rose-300 tabular">${r.fl}</td>
+          <td class="py-3 px-1.5 text-center font-bold tabular ${r.fd > 0 ? 'text-emerald-400' : r.fd < 0 ? 'text-rose-400' : 'text-gray-400'}">${r.fd > 0 ? '+' : ''}${r.fd}</td>
+          <td class="py-3 px-1.5 text-center text-amber-400 font-bold tabular">${r.hb}</td>
+          <td class="py-3 pl-2 pr-4 text-right font-black text-white tabular text-sm">${r.pts}</td>
+        </tr>`;
+      }).join('');
+
+      const champBox = document.getElementById('championBannerContainer');
+      if (info.status === 'champion' && info.champion) {
+        const subText = info.viaPlayoff && info.detail
+          ? ` (${info.detail})`
+          : '';
+        champBox.innerHTML = `
+          <div class="p-4 rounded-2xl bg-gradient-to-r from-amber-500/20 to-emerald-500/20 border border-amber-500/40 flex items-center gap-3">
+            <div class="w-10 h-10 rounded-full flex items-center justify-center text-sm font-black text-[#0B0F14] shrink-0" style="background:${info.champion.color}">🏆</div>
+            <div class="min-w-0">
+              <div class="text-[10px] font-bold uppercase tracking-wider text-amber-400">Season ${state.seasonNumber} Champion${info.viaPlayoff ? ' • Tiebreaker Winner' : ''}</div>
+              <div class="text-base font-black text-white truncate">Champion: ${info.champion.name}<span class="text-xs font-bold text-emerald-300">${subText}</span></div>
+            </div>
+          </div>`;
+      } else {
+        champBox.innerHTML = '';
+      }
+
+      const poBox = document.getElementById('playoffBannerContainer');
+      if (state.playoffFixtures.length > 0 && info.status !== 'champion') {
+        poBox.innerHTML = `
+          <div class="bg-[#141B23] border border-amber-500/40 rounded-2xl p-4 space-y-2.5">
+            <div class="flex items-center justify-between">
+              <h3 class="text-xs font-black uppercase tracking-wider text-amber-400">Tiebreaker Playoff Active</h3>
+              <button onclick="switchTab('fixtures')" class="text-[11px] font-bold text-emerald-400">View Fixtures →</button>
+            </div>
+            <p class="text-[11px] text-gray-300">Regular season ended tied for 1st on Match Points. Playoff fixture(s) have been generated automatically.</p>
+          </div>`;
+      } else {
+        poBox.innerHTML = '';
+      }
+    }
+
+    function renderFixtures() {
+      const container = document.getElementById('fixturesContainer');
+      const groups = [
+        { title: 'Week 1', items: state.fixtures.filter(m => m.week === 1) },
+        { title: 'Week 2', items: state.fixtures.filter(m => m.week === 2) },
+        { title: 'Week 3', items: state.fixtures.filter(m => m.week === 3) }
+      ];
+      if (state.playoffFixtures.length > 0) {
+        groups.push({ title: 'Tiebreaker Playoffs', items: state.playoffFixtures });
+      }
+
+      container.innerHTML = groups.map(g => `
+        <div class="space-y-2">
+          <h3 class="text-xs font-extrabold uppercase tracking-wider text-gray-400 px-1">${g.title}</h3>
+          ${g.items.map(m => {
+            const p1 = getPlayer(m.p1);
+            const p2 = getPlayer(m.p2);
+            const w1 = m.frames.filter(f => f.winnerId === m.p1).length;
+            const w2 = m.frames.filter(f => f.winnerId === m.p2).length;
+            const done = m.frames.length >= m.totalFrames;
+            const pills = m.frames.map(f => `
+              <span class="px-2 py-0.5 rounded-md bg-[#0B0F14] border border-white/10 text-[10px] font-bold tabular text-gray-300">
+                F${f.frameNumber}: <span class="${f.winnerId === m.p1 ? 'text-emerald-400' : 'text-gray-400'}">${f.scoreA}</span>–<span class="${f.winnerId === m.p2 ? 'text-emerald-400' : 'text-gray-400'}">${f.scoreB}</span>
+              </span>
+            `).join('');
+            return `
+              <div class="bg-[#141B23] border ${m.type === 'playoff' ? 'border-amber-500/40' : 'border-white/10'} rounded-2xl p-3.5 space-y-2.5">
+                <div class="flex items-center justify-between">
+                  <span class="text-[10px] font-bold px-2 py-0.5 rounded-full ${done ? 'bg-emerald-500/15 text-emerald-400' : m.frames.length > 0 ? 'bg-amber-500/15 text-amber-400' : 'bg-white/5 text-gray-400'}">
+                    ${done ? 'Completed' : m.frames.length > 0 ? `In progress (${m.frames.length}/${m.totalFrames})` : 'Not started'}
+                  </span>
+                  <div class="flex items-center gap-1.5">
+                    <button onclick="openScorecardModal('${m.id}')" class="px-2.5 py-1 rounded-lg bg-white/5 border border-white/10 text-[10px] font-bold text-gray-200">Scorecard</button>
+                    <button onclick="loadMatchInLive('${m.id}')" class="px-2.5 py-1 rounded-lg bg-emerald-500/20 border border-emerald-500/35 text-[10px] font-bold text-emerald-300">Score</button>
+                  </div>
+                </div>
+                <div class="flex items-center justify-between gap-2">
+                  <div class="flex items-center gap-2 min-w-0 flex-1">
+                    <div class="w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-black text-[#0B0F14] shrink-0" style="background:${p1.color}">${p1.name.charAt(0)}</div>
+                    <span class="text-xs font-bold text-white truncate">${p1.name}</span>
+                  </div>
+                  <div class="px-3 py-1 rounded-xl bg-[#0B0F14] border border-white/10 text-sm font-black text-white tabular">${w1} – ${w2}</div>
+                  <div class="flex items-center justify-end gap-2 min-w-0 flex-1">
+                    <span class="text-xs font-bold text-white truncate">${p2.name}</span>
+                    <div class="w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-black text-[#0B0F14] shrink-0" style="background:${p2.color}">${p2.name.charAt(0)}</div>
+                  </div>
+                </div>
+                ${pills ? `<div class="flex flex-wrap gap-1.5 pt-1">${pills}</div>` : ''}
+              </div>`;
+          }).join('')}
+        </div>
+      `).join('');
+    }
+
+    function loadMatchInLive(matchId) {
+      state.activeMatchId = matchId;
+      saveState();
+      switchTab('live');
+    }
+
+    function openScorecardModal(matchId) {
+      const m = getMatchById(matchId);
+      const p1 = getPlayer(m.p1);
+      const p2 = getPlayer(m.p2);
+      document.getElementById('scorecardTitle').textContent = `${p1.name} vs ${p2.name}`;
+      document.getElementById('scorecardSubtitle').textContent = `${m.label} • ${m.frames.length}/${m.totalFrames} frames logged`;
+      const body = document.getElementById('scorecardBody');
+      if (m.frames.length === 0) {
+        body.innerHTML = `<p class="text-xs text-gray-400 py-4 text-center">No completed frames yet.</p>`;
+      } else {
+        let agg1 = 0, agg2 = 0;
+        const rows = m.frames.map(f => {
+          agg1 += f.scoreA;
+          agg2 += f.scoreB;
+          const winnerName = getPlayer(f.winnerId).name;
+          return `
+            <div class="p-3 rounded-2xl bg-[#0B0F14] border border-white/10 space-y-1.5">
+              <div class="flex items-center justify-between text-[11px]">
+                <span class="font-bold text-emerald-400">Frame ${f.frameNumber}</span>
+                <span class="text-gray-400">${winnerName} won</span>
+              </div>
+              <div class="flex items-center justify-between text-sm font-black tabular text-white">
+                <span>${p1.name}: ${f.scoreA}</span>
+                <span>${p2.name}: ${f.scoreB}</span>
+              </div>
+              <div class="flex items-center justify-between text-[10px] text-gray-400 tabular">
+                <span>HB: ${f.highestBreakA} / ${f.highestBreakB}</span>
+                <span>Fouls: ${f.foulsA} / ${f.foulsB}</span>
+              </div>
+            </div>`;
+        }).join('');
+        body.innerHTML = `
+          <div class="p-3 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-between text-xs font-extrabold text-emerald-300 tabular">
+            <span>Aggregate Points</span>
+            <span>${agg1} – ${agg2}</span>
+          </div>
+          ${rows}
+          <button onclick="loadMatchInLive('${m.id}'); closeModals();" class="w-full py-2.5 rounded-xl bg-emerald-500 text-[#07130E] text-xs font-extrabold">Open in Live Score</button>
+        `;
+      }
+      openModal('scorecardModal');
+    }
+
+    function renderLiveScoreboard() {
+      const m = getMatchById(state.activeMatchId);
+      const frame = getActiveFrame(m.id);
+      const p1 = getPlayer(m.p1);
+      const p2 = getPlayer(m.p2);
+
+      // Dropdown
+      const sel = document.getElementById('liveMatchSelect');
+      if (!sel) return;
+      const all = getAllMatches();
+      sel.innerHTML = all.map(mx => {
+        const a = getPlayer(mx.p1).name;
+        const b = getPlayer(mx.p2).name;
+        const status = mx.frames.length >= mx.totalFrames ? 'Completed' : mx.frames.length > 0 ? 'In progress' : 'Not started';
+        return `<option value="${mx.id}" ${mx.id === m.id ? 'selected' : ''}>${mx.label}: ${a} vs ${b} (${status})</option>`;
+      }).join('');
+
+      const badge = document.getElementById('liveMatchStatusBadge');
+      const cap = getMatchFrameCap(m);
+      const done = m.frames.length >= cap;
+      badge.textContent = done ? 'Completed' : m.frames.length > 0 ? 'In progress' : 'Not started';
+      badge.className = `px-2 py-0.5 rounded-full text-[10px] font-bold border ${done ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-400' : m.frames.length > 0 ? 'bg-amber-500/15 border-amber-500/30 text-amber-400' : 'bg-white/5 border-white/10 text-gray-300'}`;
+
+      const finishBtn = document.getElementById('finishFrameBtn');
+      const noticeEl = document.getElementById('matchCompleteNotice');
+      if (finishBtn && noticeEl) {
+        finishBtn.disabled = done;
+        finishBtn.textContent = done ? `Match Complete (${cap}/${cap} Frames)` : 'Finish / Concede Frame';
+        noticeEl.classList.toggle('hidden', !done);
+        if (done) {
+          noticeEl.textContent = `Match complete (${cap}/${cap} frames) — select another fixture or edit frames.`;
+        }
+      }
+
+      const fNum = Math.min(m.frames.length + 1, cap);
+      document.getElementById('liveContextLabel').textContent = `${m.label} • Frame ${fNum} of ${cap}`;
+      document.getElementById('liveName0').textContent = p1.name;
+      document.getElementById('liveName1').textContent = p2.name;
+      document.getElementById('liveScore0').textContent = frame.scores[0];
+      document.getElementById('liveScore1').textContent = frame.scores[1];
+      document.getElementById('liveFramesWon0').textContent = m.frames.filter(f => f.winnerId === m.p1).length;
+      document.getElementById('liveFramesWon1').textContent = m.frames.filter(f => f.winnerId === m.p2).length;
+
+      const diff = frame.scores[0] - frame.scores[1];
+      document.getElementById('liveDeficit0').textContent = diff < 0 ? `(${diff})` : '';
+      document.getElementById('liveDeficit1').textContent = diff > 0 ? `(${-diff})` : '';
+
+      document.getElementById('turnDot0').className = `w-2.5 h-2.5 rounded-full shrink-0 ${frame.activeTurn === 0 ? 'bg-emerald-400 shadow-[0_0_8px_rgba(16,185,129,0.9)]' : 'bg-transparent'}`;
+      document.getElementById('turnDot1').className = `w-2.5 h-2.5 rounded-full shrink-0 ${frame.activeTurn === 1 ? 'bg-emerald-400 shadow-[0_0_8px_rgba(16,185,129,0.9)]' : 'bg-transparent'}`;
+      document.getElementById('liveCardP1').className = `text-left p-3 rounded-xl border transition ${frame.activeTurn === 0 ? 'bg-[#141B23]/90 border-emerald-500/70' : 'bg-[#141B23]/40 border-white/10'}`;
+      document.getElementById('liveCardP2').className = `text-left p-3 rounded-xl border transition ${frame.activeTurn === 1 ? 'bg-[#141B23]/90 border-emerald-500/70' : 'bg-[#141B23]/40 border-white/10'}`;
+
+      // Break & Points remaining
+      const ptsRem = calcPointsRemaining(frame);
+      document.getElementById('liveBreakVal').textContent = frame.currentBreak;
+      document.getElementById('livePtsRem').textContent = ptsRem;
+      document.getElementById('redsRemLabel').textContent = frame.redsRemaining;
+
+      const snookers = Math.abs(diff) > ptsRem;
+      document.getElementById('snookersBadge').classList.toggle('hidden', !snookers);
+      document.getElementById('freeBallBadge').classList.toggle('hidden', !frame.freeBall);
+
+      // Phase label
+      const phaseEl = document.getElementById('phaseBadge');
+      if (frame.freeBall) {
+        phaseEl.textContent = frame.redsRemaining > 0
+          ? 'Free Ball (1 pt • nominates any ball)'
+          : `Free Ball on ${CLEARANCE_ORDER[frame.clearanceIdx] || 'done'}`;
+      } else if (frame.redsRemaining > 0) {
+        phaseEl.textContent = frame.awaitingColour
+          ? `Red or Colour (${frame.redsRemaining} reds left)`
+          : `On Red (${frame.redsRemaining} left)`;
+      } else if (frame.awaitingColour && !frame.inClearance) {
+        phaseEl.textContent = 'Bonus Colour (then Yellow)';
+      } else if (frame.clearanceIdx < CLEARANCE_ORDER.length) {
+        const cur = CLEARANCE_ORDER[frame.clearanceIdx];
+        phaseEl.textContent = `Clearance: ${cur.toUpperCase()} (${BALL_VALUES[cur]})`;
+      } else {
+        phaseEl.textContent = 'Table Cleared';
+      }
+
+      // Potted balls strip (grouped reds)
+      const strip = document.getElementById('breakBallsStrip');
+      let redCount = 0;
+      const tokens = [];
+      frame.breakBalls.forEach(b => {
+        if (b.color === 'red') {
+          redCount++;
+        } else {
+          if (redCount > 0) {
+            tokens.push(`<span class="inline-flex items-center justify-center w-5 h-5 rounded-full text-[9px] font-black bg-red-600 text-white">${redCount}</span>`);
+            redCount = 0;
+          }
+          tokens.push(`<span class="inline-flex items-center justify-center w-5 h-5 rounded-full text-[9px] font-black ${BALL_CSS[b.color]}">${b.pts}</span>`);
+        }
+      });
+      if (redCount > 0) {
+        tokens.push(`<span class="inline-flex items-center justify-center w-5 h-5 rounded-full text-[9px] font-black bg-red-600 text-white">${redCount}</span>`);
+      }
+      strip.innerHTML = tokens.join('');
+
+      // 3D Ball Pad Lock-outs
+      const redBtn = document.getElementById('ballBtn-red');
+      redBtn.disabled = frame.redsRemaining === 0 && !frame.freeBall ? true : frame.redsRemaining === 0;
+      redBtn.classList.toggle('ball-ring-active', frame.redsRemaining > 0 && !frame.freeBall);
+      redBtn.classList.toggle('ball-ring-free', frame.redsRemaining > 0 && frame.freeBall);
+
+      CLEARANCE_ORDER.forEach((col, idx) => {
+        const btn = document.getElementById('ballBtn-' + col);
+        let enabled = false;
+        if (frame.freeBall) {
+          enabled = frame.redsRemaining > 0 ? true : idx >= frame.clearanceIdx;
+        } else if (frame.redsRemaining > 0) {
+          enabled = frame.awaitingColour;
+        } else if (frame.awaitingColour && !frame.inClearance) {
+          enabled = true;
+        } else {
+          enabled = idx === frame.clearanceIdx;
+        }
+        btn.disabled = !enabled;
+        btn.classList.toggle('ball-ring-active', enabled && !frame.freeBall && frame.redsRemaining === 0 && frame.inClearance && idx === frame.clearanceIdx);
+        btn.classList.toggle('ball-ring-free', enabled && frame.freeBall);
+      });
+    }
+
+    function renderStats() {
+      const isAllTime = statsScope === 'allTime';
+      const bucket = isAllTime ? state.allTimeStats : state.seasonStats;
+
+      const sBtn = document.getElementById('statsScopeSeasonBtn');
+      const aBtn = document.getElementById('statsScopeAllTimeBtn');
+      if (sBtn && aBtn) {
+        sBtn.className = `px-3 py-1 rounded-lg text-[11px] font-bold transition ${!isAllTime ? 'bg-emerald-500 text-[#07130E]' : 'text-gray-400 hover:text-white'}`;
+        aBtn.className = `px-3 py-1 rounded-lg text-[11px] font-bold transition ${isAllTime ? 'bg-emerald-500 text-[#07130E]' : 'text-gray-400 hover:text-white'}`;
+      }
+      const sub = document.getElementById('statsScopeSubtitle');
+      if (sub) sub.textContent = isAllTime ? 'Cumulative across all seasons' : `Season ${state.seasonNumber || 1} stats`;
+      const h2hBadge = document.getElementById('h2hScopeBadge');
+      if (h2hBadge) h2hBadge.textContent = isAllTime ? 'All-Time' : `Season ${state.seasonNumber || 1}`;
+
+      const container = document.getElementById('playerStatsList');
+      if (!container) return;
+      container.innerHTML = state.players.map(p => {
+        const s = bucket[p.id] || createEmptyStats();
+        const totalAttempts = s.pottedBalls + s.missedPots;
+        const potPct = totalAttempts > 0 ? Math.round((s.pottedBalls / totalAttempts) * 100) : 0;
+        const avgBreak = s.breaks.length > 0
+          ? (s.breaks.reduce((a, b) => a + b, 0) / s.breaks.length).toFixed(1)
+          : '0.0';
+
+        return `
+          <div class="p-4 space-y-3">
+            <div class="flex items-center justify-between">
+              <div class="flex items-center gap-2.5">
+                <div class="w-8 h-8 rounded-full flex items-center justify-center font-black text-xs text-[#0B0F14]" style="background:${p.color}">${p.name.charAt(0)}</div>
+                <div>
+                  <span class="font-bold text-sm text-white block leading-tight">${p.name}</span>
+                  <span class="text-[10px] text-gray-400 font-semibold tabular">${s.matchesPlayed || 0}M • ${s.framesPlayed || 0}F • ${s.pottedBalls} pots</span>
+                </div>
+              </div>
+              <span class="text-xs font-extrabold text-emerald-400 tabular">${potPct}% Pot Success</span>
+            </div>
+            <div class="grid grid-cols-4 gap-2 text-center">
+              <div class="p-2 rounded-xl bg-[#0B0F14] border border-white/5">
+                <div class="text-[10px] text-gray-400 font-semibold">High Brk</div>
+                <div class="text-sm font-black text-amber-400 tabular">${s.highestBreak}</div>
+              </div>
+              <div class="p-2 rounded-xl bg-[#0B0F14] border border-white/5">
+                <div class="text-[10px] text-gray-400 font-semibold">Avg Brk</div>
+                <div class="text-sm font-black text-white tabular">${avgBreak}</div>
+              </div>
+              <div class="p-2 rounded-xl bg-[#0B0F14] border border-white/5">
+                <div class="text-[10px] text-gray-400 font-semibold">Fouls</div>
+                <div class="text-sm font-black text-rose-400 tabular">${s.foulsConceded}</div>
+              </div>
+              <div class="p-2 rounded-xl bg-[#0B0F14] border border-white/5">
+                <div class="text-[10px] text-gray-400 font-semibold">Foul Pts</div>
+                <div class="text-sm font-black text-emerald-400 tabular">${s.foulPointsWon}</div>
+              </div>
+            </div>
+          </div>`;
+      }).join('');
+
+      let h2h;
+      if (isAllTime && Array.isArray(state.allTimeH2H) && state.allTimeH2H.length === 4) {
+        h2h = state.allTimeH2H;
+      } else {
+        h2h = createEmptyH2H();
+        state.fixtures.forEach(m => {
+          m.frames.forEach(f => {
+            const wid = f.winnerId ?? f.winner;
+            if (wid === m.p1) { h2h[m.p1][m.p2][0]++; h2h[m.p2][m.p1][1]++; }
+            else { h2h[m.p2][m.p1][0]++; h2h[m.p1][m.p2][1]++; }
+          });
+        });
+      }
+
+      const matrix = document.getElementById('h2hMatrixContainer');
+      if (matrix) {
+        matrix.innerHTML = `
+          <table class="w-full text-center text-[11px] border-collapse">
+            <thead>
+              <tr class="text-gray-400">
+                <th class="p-1.5 text-left"></th>
+                ${state.players.map(p => `<th class="p-1.5 font-bold">${p.name.split(' ').pop()}</th>`).join('')}
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-white/5">
+              ${state.players.map(r => `
+                <tr>
+                  <td class="p-1.5 text-left font-bold text-white whitespace-nowrap">${r.name}</td>
+                  ${state.players.map(c => {
+                    if (r.id === c.id) return `<td class="p-1.5 text-gray-600">—</td>`;
+                    const [w, l] = h2h[r.id][c.id];
+                    return `<td class="p-1.5 tabular font-bold ${w > l ? 'text-emerald-400' : w < l ? 'text-rose-400' : 'text-gray-400'}">${w}–${l}</td>`;
+                  }).join('')}
+                </tr>`).join('')}
+            </tbody>
+          </table>`;
+      }
+      renderHistory();
+    }
+
+    function renderHistory() {
+      const pVal = document.getElementById('historyPlayerFilter')?.value || 'all';
+      const wVal = document.getElementById('historyWeekFilter')?.value || 'all';
+      const list = [];
+      getAllMatches().forEach(m => {
+        if (wVal === 'playoff' && m.type !== 'playoff') return;
+        if (wVal !== 'all' && wVal !== 'playoff' && String(m.week) !== wVal) return;
+        m.frames.forEach(f => {
+          if (pVal !== 'all' && String(f.playerAId) !== pVal && String(f.playerBId) !== pVal) return;
+          list.push({ match: m, frame: f });
+        });
+      });
+      list.sort((a, b) => new Date(b.frame.completedAt) - new Date(a.frame.completedAt));
+      const countBadge = document.getElementById('historyCountBadge');
+      if (countBadge) countBadge.textContent = String(list.length);
+      const container = document.getElementById('historyListContainer');
+      if (!container) return;
+      if (list.length === 0) {
+        container.innerHTML = `<p class="p-4 text-xs text-gray-400 text-center">No matching frames logged yet.</p>`;
+        return;
+      }
+      container.innerHTML = list.map(({ match, frame }) => {
+        const pA = getPlayer(frame.playerAId);
+        const pB = getPlayer(frame.playerBId);
+        const dt = new Date(frame.completedAt).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+        return `
+          <div class="px-4 py-3 flex items-center justify-between gap-2 text-xs">
+            <div class="min-w-0">
+              <div class="font-bold text-white tabular truncate">
+                <span class="${frame.winnerId === pA.id ? 'text-emerald-400' : ''}">${pA.name}</span>
+                ${frame.scoreA} – ${frame.scoreB}
+                <span class="${frame.winnerId === pB.id ? 'text-emerald-400' : ''}">${pB.name}</span>
+              </div>
+              <div class="text-[10px] text-gray-400">${match.label} • Frame ${frame.frameNumber} • ${dt}</div>
+            </div>
+            <span class="text-[10px] font-bold text-amber-400 tabular shrink-0">HB ${Math.max(frame.highestBreakA, frame.highestBreakB)}</span>
+          </div>`;
+      }).join('');
+    }
+
+    function openSettingsModal() {
+      document.getElementById('settingsLeagueName').value = state.leagueName || '';
+      const roomInput = document.getElementById('settingsRoomCode');
+      if (roomInput) roomInput.value = LEAGUE_ROOM_CODE;
+      document.getElementById('settingsPlayersList').innerHTML = state.players.map(p => `
+        <div class="flex items-center gap-2">
+          <input type="color" id="pColor-${p.id}" value="${p.color}" class="w-9 h-9 rounded-xl bg-transparent border border-white/15 cursor-pointer" />
+          <input type="text" id="pName-${p.id}" value="${p.name}" class="flex-1 bg-[#0B0F14] border border-white/15 rounded-xl px-3 py-2 text-xs font-bold text-white focus:outline-none focus:border-emerald-500" />
+        </div>
+      `).join('');
+      openModal('settingsModal');
+    }
+
+    function saveSettings() {
+      const name = document.getElementById('settingsLeagueName').value.trim();
+      if (name) state.leagueName = name;
+      state.players.forEach(p => {
+        const n = document.getElementById('pName-' + p.id)?.value.trim();
+        const c = document.getElementById('pColor-' + p.id)?.value;
+        if (n) p.name = n;
+        if (c) p.color = c;
+      });
+      saveState();
+      syncMetaAndPlayersToCloud();
+      closeModals();
+      renderAll();
+      showToast('Settings saved');
+    }
+
+    function exportJSON() {
+      const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `snooker-league-season-${state.seasonNumber || 1}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('JSON exported');
+    }
+
+    function importJSON(event) {
+      const file = event.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = e => {
+        try {
+          const parsed = JSON.parse(e.target.result);
+          state = normalizeState(parsed);
+          saveState();
+          closeModals();
+          renderAll();
+          showToast('JSON imported');
+        } catch (err) {
+          showToast('Invalid JSON file');
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    function loadDemoTiebreakerData() {
+      state.fixtures = createFreshFixtures();
+      state.playoffFixtures = [];
+      state.liveFrames = {};
+      const now = new Date().toISOString();
+      const mk = (m, scores) => {
+        m.frames = scores.map(([sA, sB], idx) => ({
+          frameNumber: idx + 1,
+          playerAId: m.p1,
+          playerBId: m.p2,
+          scoreA: sA,
+          scoreB: sB,
+          winnerId: sA >= sB ? m.p1 : m.p2,
+          highestBreakA: Math.min(sA, 42),
+          highestBreakB: Math.min(sB, 31),
+          foulsA: 1,
+          foulsB: 1,
+          completedAt: now,
+          source: 'manual'
+        }));
+      };
+      // Player A and Player B both finish on 6 Match Points (2-way tie for 1st)
+      mk(state.fixtures[0], [[72, 34], [55, 62], [68, 40]]); // A beats B
+      mk(state.fixtures[1], [[61, 44], [70, 22], [58, 30]]); // C beats D
+      mk(state.fixtures[2], [[64, 51], [40, 77], [69, 48]]); // C beats A
+      mk(state.fixtures[3], [[75, 29], [68, 41], [80, 19]]); // B beats D
+      mk(state.fixtures[4], [[71, 32], [66, 28], [74, 41]]); // A beats D
+      mk(state.fixtures[5], [[65, 50], [72, 48], [60, 52]]); // B beats C
+      saveState();
+      closeModals();
+      renderAll();
+      showToast('Demo data loaded (2-way tiebreaker)');
+    }
+
+    function openConfirmResetSeason() {
+      const nextNum = (state.seasonNumber || 1) + 1;
+      document.getElementById('confirmModalTitle').textContent = `Start Season ${nextNum}?`;
+      document.getElementById('confirmModalMessage').textContent =
+        'Clears current season fixtures, standings, frame scorecards, and seasonStats. Your All-Time stats, player names, and avatar colours are preserved.';
+      const btn = document.getElementById('confirmModalActionBtn');
+      btn.className = 'py-3 rounded-xl bg-emerald-500 text-[#07130E] text-xs font-extrabold active:scale-95 transition';
+      btn.textContent = 'Start New Season';
+      btn.onclick = () => {
+        state.seasonNumber = nextNum;
+        state.fixtures = createFreshFixtures();
+        state.playoffFixtures = [];
+        state.playoffResult = null;
+        state.championId = null;
+        state.liveFrames = {};
+        state.seasonStats = createEmptyStatsMap();
+        state.playerStats = state.seasonStats;
+        state.activeMatchId = 'w1m1';
+        saveState();
+        syncFullSeasonToCloud();
+        closeModals();
+        renderAll();
+        showToast(`Season ${nextNum} started!`);
+      };
+      openModal('confirmModal');
+    }
+
+    function openConfirmClearHistory() {
+      document.getElementById('confirmModalTitle').textContent = 'Reset History Only?';
+      document.getElementById('confirmModalMessage').textContent =
+        'Clears saved frame-by-frame scorecards and live frames while preserving your League name, players, avatar colours, and All-Time stats.';
+      const btn = document.getElementById('confirmModalActionBtn');
+      btn.className = 'py-3 rounded-xl bg-amber-500 text-[#111827] text-xs font-extrabold active:scale-95 transition';
+      btn.textContent = 'Clear History';
+      btn.onclick = () => {
+        state.fixtures.forEach(m => { m.frames = []; });
+        state.playoffFixtures = [];
+        state.liveFrames = {};
+        saveState();
+        closeModals();
+        renderAll();
+        showToast('Frame history cleared');
+      };
+      openModal('confirmModal');
+    }
+
+    function openConfirmResetAllTime() {
+      document.getElementById('confirmModalTitle').textContent = 'Reset All-Time Stats?';
+      document.getElementById('confirmModalMessage').textContent =
+        'This permanently wipes cumulative All-Time stats and All-Time Head-to-Head records. Current season fixtures and standings will remain intact.';
+      const btn = document.getElementById('confirmModalActionBtn');
+      btn.className = 'py-3 rounded-xl bg-orange-500 text-white text-xs font-extrabold active:scale-95 transition';
+      btn.textContent = 'Wipe All-Time';
+      btn.onclick = () => {
+        state.allTimeStats = createEmptyStatsMap();
+        state.allTimeH2H = createEmptyH2H();
+        saveState();
+        closeModals();
+        renderAll();
+        showToast('All-Time stats wiped');
+      };
+      openModal('confirmModal');
+    }
+
+    function openConfirmFactoryReset() {
+      document.getElementById('confirmModalTitle').textContent = 'Factory Reset Everything?';
+      document.getElementById('confirmModalMessage').textContent =
+        'Completely clears localStorage back to default settings, players, fixtures, and stats. This cannot be undone.';
+      const btn = document.getElementById('confirmModalActionBtn');
+      btn.className = 'py-3 rounded-xl bg-rose-500 text-white text-xs font-extrabold active:scale-95 transition';
+      btn.textContent = 'Factory Reset';
+      btn.onclick = () => {
+        localStorage.removeItem(STORAGE_KEY);
+        state = createDefaultState();
+        saveState();
+        closeModals();
+        renderAll();
+        showToast('Factory reset complete');
+      };
+      openModal('confirmModal');
+    }
+
+    function switchTab(tab) {
+      document.querySelectorAll('.tab-view').forEach(el => el.classList.remove('active'));
+      const target = document.getElementById('tab-' + tab);
+      if (target) target.classList.add('active');
+      document.querySelectorAll('.nav-btn').forEach(btn => {
+        const active = btn.dataset.tab === tab;
+        btn.className = `nav-btn flex flex-col items-center gap-0.5 py-1.5 rounded-xl ${active ? 'text-emerald-400' : 'text-gray-400'}`;
+      });
+      if (tab === 'table') renderTable();
+      if (tab === 'fixtures') renderFixtures();
+      if (tab === 'live') renderLiveScoreboard();
+      if (tab === 'stats') renderStats();
+    }
+
+    function openModal(id) {
+      document.getElementById('modalOverlay').classList.remove('hidden');
+      document.querySelectorAll('.modal-card').forEach(m => m.classList.add('hidden'));
+      document.getElementById(id).classList.remove('hidden');
+    }
+
+    function closeModals() {
+      document.getElementById('modalOverlay').classList.add('hidden');
+      document.querySelectorAll('.modal-card').forEach(m => m.classList.add('hidden'));
+    }
+
+    let toastTimer = null;
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.remove('opacity-0');
+      el.classList.add('opacity-100');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        el.classList.remove('opacity-100');
+        el.classList.add('opacity-0');
+      }, 2200);
+    }
+
+    function renderAll() {
+      const nameEl = document.getElementById('headerLeagueName');
+      if (nameEl) nameEl.textContent = state.leagueName || 'Winter Snooker League';
+      const subEl = document.getElementById('headerSubtitle');
+      if (subEl) subEl.textContent = `4-Player • Season ${state.seasonNumber || 1}`;
+      const badge = document.getElementById('roomCodeBadge');
+      if (badge) badge.textContent = LEAGUE_ROOM_CODE;
+      try { renderTable(checkAndSyncPlayoffs()); } catch (e) { console.error('renderTable error:', e); }
+      try { renderFixtures(); } catch (e) { console.error('renderFixtures error:', e); }
+      try { renderLiveScoreboard(); } catch (e) { console.error('renderLiveScoreboard error:', e); }
+      try { renderStats(); } catch (e) { console.error('renderStats error:', e); }
+    }
+
+    // Expose handlers on window for inline onclick/onchange attributes inside ES module
+    Object.assign(window, {
+      switchTab, openSettingsModal, saveSettings, closeModals, switchLeagueRoom, manualCloudSync,
+      exportJSON, importJSON, loadDemoTiebreakerData,
+      openConfirmResetSeason, openConfirmClearHistory, openConfirmResetAllTime, openConfirmFactoryReset,
+      setStatsScope, renderHistory,
+      openScorecardModal, loadMatchInLive, selectLiveMatch,
+      setActiveTurn, switchTurnOnly, potBall, undoAction,
+      openFoulModal, selectFoulPts, adjustFoulReds, confirmFoul, resolveMissDecision,
+      openEndBreakModal, confirmEndBreak, openMoreMenuModal, toggleFreeBallManual,
+      openConfirmResetMatch, openEditFramesModal, updateDraftFrameField, deleteDraftFrame, saveEditedFrames,
+      openFinishFrameModal, commitFrame
+    });
+
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', () => {
+        renderAll();
+        attachRoomListener();
+      });
+    } else {
+      renderAll();
+      attachRoomListener();
+    }
+  </script>
+</body>
+</html>
